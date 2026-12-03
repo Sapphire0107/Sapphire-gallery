@@ -879,7 +879,21 @@ function defaultAlbums(){
   for (var i = 0; i < 12; i++){
     out.push({ id: 'a-' + Date.now() + '-' + i, name: '相册 ' + (i + 1), photos: [] });
   }
+  out.push(sapphireAlbum());
   return out;
+}
+/* 内置「Sapphire」相册：照片随网站一起发布，所有访客可见 */
+function sapphireAlbum(){
+  var files = [
+    'IMG_20260213_193141.jpg','IMG_20260916_200917.jpg','IMG_20261024_135323.jpg','IMG_20261031_105112.jpg',
+    'IMG_20261101_125917.jpg','IMG_20261114_171820.jpg','IMG_20261114_183042.jpg','IMG_20261129_134731.jpg',
+    'IMG_4658.jpg','image_1795792499667.jpg'
+  ];
+  var photos = [];
+  for (var i = 0; i < files.length; i++){
+    photos.push({ src: 'photos/' + files[i], name: 'Sapphire ' + (i + 1) });
+  }
+  return { id: 'default-sapphire', name: 'Sapphire', photos: photos };
 }
 
 /* 预加载所有相册封面到 albumCovers，完成后按数量重建环 */
@@ -1044,7 +1058,14 @@ openGalleryDB(function(db){
     getAll.onsuccess = function(){
       var recs = getAll.result || [];
       if (!recs.length){ ALBUMS = defaultAlbums(); persistAllAlbums(); }
-      else { ALBUMS = recs; }
+      else {
+        ALBUMS = recs;
+        /* 老数据迁移：缺少内置 Sapphire 相册时自动追加 */
+        if (!ALBUMS.some(function(a){ return a.id === 'default-sapphire'; })){
+          ALBUMS.push(sapphireAlbum());
+          persistAlbum(ALBUMS.length - 1);
+        }
+      }
       preloadCovers();
     };
     getAll.onerror = function(){ ALBUMS = defaultAlbums(); preloadCovers(); };
