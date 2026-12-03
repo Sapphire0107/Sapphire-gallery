@@ -43,6 +43,15 @@
   #lb-edit-hint{margin-top:8px;color:#6f6f6f;
                 font:400 12px/1 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;
                 letter-spacing:.06em;text-align:center}
+  #lb-note{margin-top:14px;max-width:70vw;color:#c9c9c9;
+           font:400 14px/1.7 "Helvetica Neue","Microsoft YaHei","PingFang SC",sans-serif;
+           letter-spacing:.04em;text-align:center;outline:none;border-radius:8px;padding:6px 14px;
+           cursor:text;transition:background .2s,box-shadow .2s;white-space:pre-wrap}
+  #lb-note:empty:before{content:"写点什么…（点击记录此刻的感想）";color:#6a6a6a}
+  #lb-note:hover{background:rgba(255,255,255,0.08)}
+  #lb-note:focus{background:rgba(255,255,255,0.13);box-shadow:0 0 0 1px rgba(255,255,255,0.4)}
+  #lb-note-hint{margin-top:6px;color:#6f6f6f;
+                font:400 12px/1 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;letter-spacing:.06em;text-align:center}
   #lb-count{margin-top:6px;color:#7d7d7d;font:400 13px/1 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;letter-spacing:.1em}
   .lb-btn{position:fixed;display:flex;align-items:center;justify-content:center;
           color:#cfcfcf;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.15);
@@ -120,6 +129,8 @@
   <div id="lb-album" contenteditable="true" spellcheck="false" title="点击可直接修改相册名"></div>
   <div id="lb-cap" contenteditable="true" spellcheck="false" title="点击可直接修改这张照片的名字"></div>
   <div id="lb-edit-hint">&#9998; 点击名字可直接修改这张照片 · 回车保存</div>
+  <div id="lb-note" contenteditable="true" spellcheck="false" title="点击写下这张照片的感想"></div>
+  <div id="lb-note-hint">&#9998; 点击可写下这张照片的感想 · 回车保存</div>
   <div id="lb-count"></div>
   <div class="lb-btn" id="lb-prev">&#8249;</div>
   <div class="lb-btn" id="lb-next">&#8250;</div>
@@ -670,6 +681,23 @@ lbCap.addEventListener('keydown', function(e){
   e.stopPropagation();                                          /* 编辑时字母/空格不被全局快捷键拦截 */
 });
 
+/* —— 可编辑照片感想：点击灯箱下方感想区即可书写，失焦或回车保存并持久化 —— */
+var lbNote = document.getElementById('lb-note');
+if (lbNote){
+  lbNote.addEventListener('pointerdown', function(e){ e.stopPropagation(); });
+  lbNote.addEventListener('keydown', function(e){
+    if (e.key === 'Enter'){ e.preventDefault(); lbNote.blur(); }
+    e.stopPropagation();
+  });
+  lbNote.addEventListener('blur', function(){
+    var al = (curAlbum >= 0 && ALBUMS[curAlbum]) ? ALBUMS[curAlbum] : null;
+    var ph = (al && al.photos && al.photos[curPhoto]) ? al.photos[curPhoto] : null;
+    if (!ph) return;
+    var v = (lbNote.textContent || '').replace(/\n{3,}/g,'\n\n').trim();
+    if (v !== (ph.note || '')){ ph.note = v; persistAlbum(curAlbum); showToast('已保存感想'); }
+  });
+}
+
 function showAlbumPhoto(ai, pi){
   curAlbum = ai;
   var al = ALBUMS[ai];
@@ -679,6 +707,7 @@ function showAlbumPhoto(ai, pi){
   if (n === 0){
     lbImg.style.opacity = '0'; lbImg.onerror = null;
     lbCap.textContent = '这个相册还是空的';
+    if (lbNote) lbNote.textContent = '';
     lbCount.textContent = '点右下角「上传照片」往里存照片';
     return;
   }
@@ -689,6 +718,7 @@ function showAlbumPhoto(ai, pi){
   lbImg.onerror = function(){ lbImg.style.opacity = '1'; };
   lbImg.src = ph.src;
   lbCap.textContent = ph.name || ('照片 ' + (curPhoto+1));
+  if (lbNote) lbNote.textContent = ph.note || '';
   var num = ('0' + (curPhoto+1)).slice(-2);
   var total = ('0' + n).slice(-2);
   lbCount.textContent = '第 ' + num + ' 张 / 本相册共 ' + total + ' 张';
@@ -715,7 +745,8 @@ lbImg.addEventListener('click', function(e){ e.stopPropagation(); });
 /* 键盘：左右在"本相册内"切换，ESC 关闭 */
 document.addEventListener('keydown', function(e){
   if (!lb.classList.contains('open')) return;
-  if (document.activeElement === lbCap || document.activeElement === lbAlbumName){
+  var ae = document.activeElement;
+  if (ae === lbCap || ae === lbAlbumName || (lbNote && ae === lbNote)){
     if (e.key === 'Enter'){ e.preventDefault(); lbCap.blur(); }
     return;                          /* 正在编辑名字：不翻页、不关闭 */
   }
