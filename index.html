@@ -77,6 +77,9 @@
   #toast.show{opacity:1}
 
   /* ============ 灯箱顶部的相册名 + 左下角"新建相册"按钮 ============ */
+  #lb-album{outline:none;border-radius:8px;padding:4px 14px;cursor:text;transition:background .2s,box-shadow .2s}
+  #lb-album:hover{background:rgba(255,255,255,0.08)}
+  #lb-album:focus{background:rgba(255,255,255,0.13);box-shadow:0 0 0 1px rgba(255,255,255,0.4)}
   #lb-album{margin-bottom:8px;color:#ffffff;font:700 21px/1.2 "Helvetica Neue",Arial,"Microsoft YaHei","PingFang SC",sans-serif;letter-spacing:.09em;text-align:center}
   #new-album{position:fixed;left:26px;bottom:22px;z-index:30;display:flex;align-items:center;gap:7px;cursor:pointer;
     color:#fff;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.28);border-radius:24px;
@@ -113,7 +116,7 @@
 <!-- 大图查看灯箱 -->
 <div id="lightbox">
   <img id="lb-img" src="" alt="照片预览">
-  <div id="lb-album"></div>
+  <div id="lb-album" contenteditable="true" spellcheck="false" title="点击可直接修改相册名"></div>
   <div id="lb-cap" contenteditable="true" spellcheck="false" title="点击可直接修改这张照片的名字"></div>
   <div id="lb-edit-hint">&#9998; 点击名字可直接修改这张照片 · 回车保存</div>
   <div id="lb-count"></div>
@@ -589,6 +592,23 @@ lbCap.addEventListener('blur', function(){
     else { lbCap.textContent = al.photos[curPhoto].name || ('照片 ' + (curPhoto+1)); }
   }
 });
+/* —— 可编辑相册名：点击灯箱顶部相册名即可改名，失焦或回车保存 —— */
+lbAlbumName.addEventListener('pointerdown', function(e){ e.stopPropagation(); });
+lbAlbumName.addEventListener('keydown', function(e){
+  if (e.key === 'Enter'){ e.preventDefault(); lbAlbumName.blur(); }
+  e.stopPropagation();
+});
+lbAlbumName.addEventListener('blur', function(){
+  var al = (curAlbum >= 0 && ALBUMS[curAlbum]) ? ALBUMS[curAlbum] : null;
+  if (!al) return;
+  var v = (lbAlbumName.textContent || '').replace(/\s+/g,' ').trim();
+  if (v){
+    if (v !== al.name){ al.name = v; persistAlbum(curAlbum); showToast('已保存相册名'); }
+  } else {
+    lbAlbumName.textContent = al.name || ('相册 ' + (curAlbum+1));
+  }
+});
+
 lbCap.addEventListener('keydown', function(e){
   if (e.key === 'Enter'){ e.preventDefault(); lbCap.blur(); }   /* 回车=保存并退出编辑 */
   e.stopPropagation();                                          /* 编辑时字母/空格不被全局快捷键拦截 */
@@ -639,7 +659,7 @@ lbImg.addEventListener('click', function(e){ e.stopPropagation(); });
 /* 键盘：左右在"本相册内"切换，ESC 关闭 */
 document.addEventListener('keydown', function(e){
   if (!lb.classList.contains('open')) return;
-  if (document.activeElement === lbCap){
+  if (document.activeElement === lbCap || document.activeElement === lbAlbumName){
     if (e.key === 'Enter'){ e.preventDefault(); lbCap.blur(); }
     return;                          /* 正在编辑名字：不翻页、不关闭 */
   }
@@ -713,21 +733,9 @@ function persistAllAlbums(){
   });
 }
 
-/* 默认 12 个示例相册（每个先放 1 张封面），首次打开写入本地库 */
+/* 首次打开默认只有一个空相册，不预置任何示例照片 */
 function defaultAlbums(){
-  var seed = [
-    { n:'校园一角', c:'6a4c93' }, { n:'代码与咖啡', c:'2c3e50' }, { n:'周末风景', c:'16a085' },
-    { n:'城市夜景', c:'e67e22' }, { n:'旅途随手拍', c:'c0392b' }, { n:'街头光影', c:'8e44ad' },
-    { n:'人像练习', c:'2980b9' }, { n:'黄昏天际线', c:'27ae60' }, { n:'雨后窗景', c:'d35400' },
-    { n:'夜色车流', c:'34495e' }, { n:'晨光', c:'f39c12' }, { n:'静物一角', c:'7f8c8d' }
-  ];
-  var out = [];
-  for (var i=0;i<seed.length;i++){
-    var s = seed[i];
-    var url = 'https://via.placeholder.com/512/' + s.c + '/ffffff?text=' + encodeURIComponent('Photo+'+(i+1));
-    out.push({ id: 'seed-' + i, name: s.n, photos: [{ src: url, name: s.n }] });
-  }
-  return out;
+  return [{ id: 'a-' + Date.now(), name: '相册 1', photos: [] }];
 }
 
 /* 预加载所有相册封面到 albumCovers，完成后按数量重建环 */
