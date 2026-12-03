@@ -475,6 +475,7 @@ var hasMouse = false;      /* 鼠标是否位于画布上方 */
 var hoverIdx = -1;         /* 当前被悬停高亮的卡片下标，-1 表示无 */
 var smoothSpin = 0;        /* 平滑后的环角度，逐帧向目标角缓动 -> 产生"自动慢下来"手感 */
 var cruise = 0;            /* 兼容保留：连续巡游累加角 */
+var followOffset = 0;      /* 拖动累积的旋转偏移，让鼠标跟随与拖动叠加而不互相覆盖 */
 var spinVel = 0;           /* 当前角速度(rad/s)，用于悬停时的惯性减速 */
 window.addEventListener('mousemove', function(e){
   hasMouse = true;
@@ -531,7 +532,7 @@ function frame(now){
       smoothSpin += spinVel*dt;
     } else if (mouseX !== null){
       var k = 1 - Math.exp(-dt*5.0);
-      smoothSpin += (mouseX*Math.PI*2 - Math.PI - smoothSpin)*k;
+      smoothSpin += (mouseX*Math.PI*2 - Math.PI + followOffset - smoothSpin)*k;
       spinVel = (smoothSpin - prevSpin)/Math.max(dt, 1e-3);
     } else {
       var cruiseVel = Math.PI*2/DUR;
@@ -615,6 +616,7 @@ cv.addEventListener('pointermove', function(e){
     var dts = Math.max((nowT - dragLastT) / 1000, 1e-3);
     spinVel = (target - smoothSpin) / dts;              /* 记录实时角速度供松手惯性 */
     smoothSpin = target;
+    if (mouseX !== null) followOffset = target - (mouseX * Math.PI * 2 - Math.PI);  /* 跟随目标叠加拖动量，防松手弹回 */
     dragLastX = e.clientX; dragLastT = nowT;
     downTime = 0;                                        /* 一旦确认拖动，抬起不再算单击 */
   }
