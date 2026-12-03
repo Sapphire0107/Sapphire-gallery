@@ -503,7 +503,9 @@ function frame(now){
     /* 惯性运动：悬停时残余角速度按强阻尼平滑衰减到停稳（减速更明显、停得更稳），
        其次跟手平滑靠拢并记录实时角速度，最后以低速匀速巡游 */
     var prevSpin = smoothSpin;
-    if (hoverIdx >= 0){
+    if (dragging){
+      /* 触屏/鼠标拖动中：角度已由 pointermove 直接写入 smoothSpin，此处只跟随 */
+    } else if (hoverIdx >= 0){
       spinVel *= Math.exp(-dt*5.5);          /* 强阻尼 -> 平滑减速停稳，不再硬停 */
       smoothSpin += spinVel*dt;
     } else if (mouseX !== null){
@@ -563,11 +565,41 @@ var curPhoto = 0;    /* 相册内当前照片下标 */
 /* 区分"点击卡片"与"拖动旋转"：按下瞬间就锁定命中的卡片，
    这样即便环在按下到抬起之间轻微转动、或鼠标抖动，也能稳定点中（PC 端尤其关键） */
 var downX = 0, downY = 0, downTime = 0, downHit = -1;
+/* —— 触屏/鼠标拖动旋转：按住卡片外的任意位置左右拖动即可转动照片环，松手带惯性 —— */
+var dragging = false, dragStartX = 0, dragStartSpin = 0, dragLastX = 0, dragLastT = 0;
+var DRAG_SENS = Math.PI * 3.0;   /* 拖满一屏宽对应的旋转弧度 */
+
 cv.addEventListener('pointerdown', function(e){
   downX = e.clientX; downY = e.clientY; downTime = Date.now();
   var p = clientToCanvas(e.clientX, e.clientY);
   downHit = pickCard(p[0], p[1]);
+  /* 开始潜在拖动：先不置 dragging，等移动超过阈值再确认为拖，避免误伤单击 */
+  dragStartX = dragLastX = e.clientX;
+  dragStartSpin = smoothSpin;
+  dragLastT = performance.now();
 });
+cv.addEventListener('pointermove', function(e){
+  if (!dragging && !downTime) return;
+  var moved = Math.abs(e.clientX - downX) + Math.abs(e.clientY - downY);
+  if (!dragging && moved > 10){
+    dragging = true; mouseX = null; hasMouse = false;   /* 拖动期间不跟手/不巡游 */
+    setHover(-1);
+  }
+  if (dragging){
+    var target = dragStartSpin + (e.clientX - dragStartX) / window.innerWidth * DRAG_SENS;
+    var nowT = performance.now();
+    var dts = Math.max((nowT - dragLastT) / 1000, 1e-3);
+    spinVel = (target - smoothSpin) / dts;              /* 记录实时角速度供松手惯性 */
+    smoothSpin = target;
+    dragLastX = e.clientX; dragLastT = nowT;
+    downTime = 0;                                        /* 一旦确认拖动，抬起不再算单击 */
+  }
+}, { passive: true });
+function endDrag(){
+  if (dragging){ dragging = false; spinVel *= 0.35; }    /* 松手：保留部分惯性自然衰减 */
+}
+window.addEventListener('pointerup', endDrag);
+window.addEventListener('pointercancel', endDrag);
 cv.addEventListener('pointerup', function(e){
   if (lb.classList.contains('open')){ downHit = -1; return; }
   var moved = Math.abs(e.clientX - downX) + Math.abs(e.clientY - downY);
@@ -577,7 +609,7 @@ cv.addEventListener('pointerup', function(e){
   if (hit >= 0) openAlbum(hit);
   downHit = -1;
 });
-cv.addEventListener('pointercancel', function(){ downHit = -1; });
+cv.addEventListener('pointercancel', function(){ downHit = -1; downTime = 0; });
 
 /* —— 可编辑照片名：修改后写回当前相册的当前照片并持久化，编辑中不触发翻页/关闭 —— */
 lbCap.setAttribute('data-editing', '0');
