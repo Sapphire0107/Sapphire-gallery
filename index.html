@@ -363,7 +363,7 @@ var V = [-Math.sin(ax)*cf, Math.cos(ax)*cf, sf];
 var AXIS = [U[1]*V[2]-U[2]*V[1], U[2]*V[0]-U[0]*V[2], U[0]*V[1]-U[1]*V[0]];
 /* 上下拖动改变环的倾角（视角）：限制在 8°~60°，随时重算三个基向量 */
 function setAxis(deg){
-  RING.axis = Math.min(60, Math.max(8, deg));
+  RING.axis = Math.min(85, Math.max(2, deg));
   ax = RING.axis * Math.PI/180;
   U = [Math.cos(ax), Math.sin(ax), 0];
   V = [-Math.sin(ax)*cf, Math.cos(ax)*cf, sf];
@@ -611,7 +611,7 @@ cv.addEventListener('pointermove', function(e){
   }
   if (dragging){
     var target = dragStartSpin - (e.clientX - dragStartX) / window.innerWidth * DRAG_SENS;
-    setAxis(dragStartAxis - (e.clientY - dragStartY) / window.innerHeight * 160);  /* 上拖抬高视角 */
+    setAxis(dragStartAxis - (e.clientY - dragStartY) / window.innerHeight * 120);  /* 上拖抬高视角 */
     var nowT = performance.now();
     var dts = Math.max((nowT - dragLastT) / 1000, 1e-3);
     spinVel = (target - smoothSpin) / dts;              /* 记录实时角速度供松手惯性 */
@@ -641,7 +641,7 @@ if (!window.PointerEvent){
     if(!dragging && moved>10){ dragging=true; mouseX=null; hasMouse=false; setHover(-1); }
     if(dragging){
       var target=dragStartSpin-(t.clientX-dragStartX)/window.innerWidth*DRAG_SENS;
-      setAxis(dragStartAxis-(t.clientY-dragStartY)/window.innerHeight*160);
+      setAxis(dragStartAxis-(t.clientY-dragStartY)/window.innerHeight*120);
       var nowT=performance.now(); var dts=Math.max((nowT-dragLastT)/1000,1e-3);
       spinVel=(target-smoothSpin)/dts; smoothSpin=target;
       dragLastX=t.clientX; dragLastT=nowT; downTime=0;
