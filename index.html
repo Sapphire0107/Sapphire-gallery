@@ -554,7 +554,9 @@ function frame(now){
        其次跟手平滑靠拢并记录实时角速度，最后以低速匀速巡游 */
     var prevSpin = smoothSpin;
     if (dragging){
-      /* 触屏/鼠标拖动中：角度已由 pointermove 直接写入 smoothSpin，此处只跟随 */
+      /* x 轴阻尼：平滑追随目标角，与 y 轴同款手感 */
+      smoothSpin += (targetSpin - smoothSpin) * (1 - Math.exp(-dt*8));
+      spinVel = (smoothSpin - prevSpin)/Math.max(dt, 1e-3);
     } else if (hoverIdx >= 0){
       spinVel *= Math.exp(-dt*5.5);          /* 强阻尼 -> 平滑减速停稳，不再硬停 */
       smoothSpin += spinVel*dt;
@@ -567,6 +569,7 @@ function frame(now){
       spinVel += (cruiseVel - spinVel)*Math.min(1, dt*1.5);
       smoothSpin += spinVel*dt;
     }
+    targetSpin = smoothSpin;
   }
   /* y 轴阻尼：拖动中平滑追随目标倾角（有拖尾感），松手后带惯性滑行并逐渐停住 */
   var prevAxis = smoothAxis;
@@ -628,6 +631,7 @@ var downX = 0, downY = 0, downTime = 0, downHit = -1;
 /* —— 触屏/鼠标拖动旋转：按住卡片外的任意位置左右拖动即可转动照片环，松手带惯性 —— */
 var dragging = false, dragStartX = 0, dragStartY = 0, dragStartSpin = 0, dragStartAxis = 25.5, dragLastX = 0, dragLastT = 0;
 var targetAxis = 25.5, smoothAxis = 25.5, axisVel = 0;   /* y 轴阻尼：目标角、平滑角、松手滑行角速度 */
+var targetSpin = 0;                                        /* x 轴阻尼：拖动目标角（非拖动时始终与 smoothSpin 同步） */
 var DRAG_SENS = Math.PI * 3.0;   /* 拖满一屏宽对应的旋转弧度 */
 
 cv.addEventListener('pointerdown', function(e){
@@ -638,7 +642,7 @@ cv.addEventListener('pointerdown', function(e){
   dragStartX = dragLastX = e.clientX;
   dragStartY = e.clientY;
   dragStartAxis = targetAxis;
-  dragStartSpin = smoothSpin;
+  dragStartSpin = targetSpin;
   dragLastT = performance.now();
 });
 cv.addEventListener('pointermove', function(e){
@@ -650,13 +654,9 @@ cv.addEventListener('pointermove', function(e){
   }
   if (dragging){
     var target = dragStartSpin - (e.clientX - dragStartX) / window.innerWidth * DRAG_SENS;
+    targetSpin = target;
     targetAxis = dragStartAxis - (e.clientY - dragStartY) / window.innerHeight * 180;  /* 上拖抬高视角，一屏拖满 180° */
-    var nowT = performance.now();
-    var dts = Math.max((nowT - dragLastT) / 1000, 1e-3);
-    spinVel = (target - smoothSpin) / dts;              /* 记录实时角速度供松手惯性 */
-    smoothSpin = target;
     if (mouseX !== null) followOffset = target - (mouseX * Math.PI * 2 - Math.PI);  /* 跟随目标叠加拖动量，防松手弹回 */
-    dragLastX = e.clientX; dragLastT = nowT;
     downTime = 0;                                        /* 一旦确认拖动，抬起不再算单击 */
   }
 }, { passive: true });
@@ -671,7 +671,7 @@ if (!window.PointerEvent){
   cv.addEventListener('touchstart', function(e){
     var t=e.changedTouches[0]; tStartX=t.clientX; tStartY=t.clientY;
     downX=t.clientX; downY=t.clientY; downTime=Date.now();
-    dragStartX=dragLastX=t.clientX; dragStartY=t.clientY; dragStartSpin=smoothSpin; dragStartAxis=targetAxis; dragLastT=performance.now();
+    dragStartX=dragLastX=t.clientX; dragStartY=t.clientY; dragStartSpin=targetSpin; dragStartAxis=targetAxis; dragLastT=performance.now();
     var p=clientToCanvas(t.clientX,t.clientY); downHit=pickCard(p[0],p[1]);
   }, {passive:true});
   cv.addEventListener('touchmove', function(e){
@@ -680,10 +680,9 @@ if (!window.PointerEvent){
     if(!dragging && moved>10){ dragging=true; mouseX=null; hasMouse=false; setHover(-1); }
     if(dragging){
       var target=dragStartSpin-(t.clientX-dragStartX)/window.innerWidth*DRAG_SENS;
+      targetSpin = target;
       targetAxis = dragStartAxis-(t.clientY-dragStartY)/window.innerHeight*180;
-      var nowT=performance.now(); var dts=Math.max((nowT-dragLastT)/1000,1e-3);
-      spinVel=(target-smoothSpin)/dts; smoothSpin=target;
-      dragLastX=t.clientX; dragLastT=nowT; downTime=0;
+      downTime=0;
     }
   }, {passive:true});
   window.addEventListener('touchend', endDrag);
