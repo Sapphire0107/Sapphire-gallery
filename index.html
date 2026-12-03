@@ -105,6 +105,14 @@
   #del-photo .ic,#del-album .ic{font-size:15px;line-height:1}
   @media (max-width:640px){#del-album{left:14px;top:14px;font-size:12px}#del-photo{right:14px;bottom:60px;font-size:12px}}
   @media (max-width:640px){ #new-album{left:14px;bottom:14px;font-size:12px} }
+  #reset-site{position:fixed;right:26px;bottom:22px;z-index:30;display:flex;align-items:center;gap:7px;cursor:pointer;
+    color:#ffe2e2;background:rgba(170,40,40,0.20);border:1px solid rgba(255,120,120,0.45);border-radius:24px;
+    padding:9px 16px;user-select:none;font:500 13px/1 "Helvetica Neue",Arial,"Microsoft YaHei","PingFang SC",sans-serif;
+    letter-spacing:.05em;backdrop-filter:blur(6px);box-shadow:0 3px 14px rgba(0,0,0,.35);
+    transition:background .2s,transform .2s}
+  #reset-site:hover{background:rgba(215,60,60,.42);transform:translateY(-2px)}
+  #reset-site .ic{font-size:15px;line-height:1}
+  @media (max-width:640px){#reset-site{right:14px;bottom:14px;font-size:12px}}
   #cfm-overlay{position:fixed;inset:0;z-index:300;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.62)}
   #cfm-box{background:#1c1c1f;color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:22px 26px;max-width:80vw;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.55)}
   #cfm-text{font:500 15px/1.5 "Microsoft YaHei","PingFang SC",sans-serif;margin-bottom:18px}
@@ -122,6 +130,7 @@
 <input id="upload-file" type="file" accept="image/*" multiple>
 <div id="toast"></div>
 <div id="new-album" title="新建一个相册"><span class="ic">+</span>新建相册</div>
+<div id="reset-site" title="清空全部相册和照片，恢复到初始状态"><span class="ic">&#8635;</span>初始化</div>
 
 <!-- 大图查看灯箱 -->
 <div id="lightbox">
@@ -968,6 +977,33 @@ if (newAlbumBtn){
     TEX = buildTextures(); render(tBg, 0);
     openAlbum(ALBUMS.length - 1);
     showToast('已新建相册，可点右下角上传照片存入');
+  });
+}
+
+/* —— 初始化：清空全部本地数据，恢复到 12 个空相册的初始状态 —— */
+var resetBtn = document.getElementById('reset-site');
+if (resetBtn){
+  resetBtn.addEventListener('click', function(){
+    askConfirm('确定初始化吗？\n将删除全部相册和照片，恢复到初始状态（此操作不可撤销）。', function(){
+      openGalleryDB(function(db){
+        function applyReset(){
+          ALBUMS = defaultAlbums();
+          persistAllAlbums();
+          albumCovers = [];
+          curAlbum = -1; curPhoto = 0;
+          if (lb.classList.contains('open')) closeLightbox();
+          preloadCovers(function(){ rebuildRing(); });
+          showToast('已初始化：12 个空相册，全部数据已清除');
+        }
+        if (!db){ applyReset(); return; }
+        try{
+          var st = db.transaction('albums','readwrite').objectStore('albums');
+          var clr = st.clear();
+          clr.onsuccess = applyReset;
+          clr.onerror = applyReset;
+        }catch(err){ applyReset(); }
+      });
+    });
   });
 }
 
