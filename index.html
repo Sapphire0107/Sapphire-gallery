@@ -115,7 +115,7 @@
 </style>
 </head>
 <body>
-<div id="tip">流星划过星空 · 移动鼠标转动照片环 · 单击卡片进入相册 · 左下角可新建相册 · 进入相册后可删除照片或相册</div>
+<div id="tip">流星划过星空 · 左右拖动旋转照片环 · 上下拖动改变视角 · 单击卡片进入相册 · 左下角可新建相册</div>
 <canvas id="stage"></canvas>
 
 <!-- 上传照片控件（追加到现有照片之后） -->
@@ -356,10 +356,19 @@ function drawBackground(t, dt){
 }
 
 /* ---- 椭圆环几何 ---- */
-var ax = RING.axis * Math.PI/180, cf = RING.ratio, sf = Math.sqrt(1-cf*cf);
+var cf = RING.ratio;
+var ax = RING.axis * Math.PI/180, sf = Math.sqrt(1-cf*cf);
 var U = [Math.cos(ax), Math.sin(ax), 0];
 var V = [-Math.sin(ax)*cf, Math.cos(ax)*cf, sf];
 var AXIS = [U[1]*V[2]-U[2]*V[1], U[2]*V[0]-U[0]*V[2], U[0]*V[1]-U[1]*V[0]];
+/* 上下拖动改变环的倾角（视角）：限制在 8°~60°，随时重算三个基向量 */
+function setAxis(deg){
+  RING.axis = Math.min(60, Math.max(8, deg));
+  ax = RING.axis * Math.PI/180;
+  U = [Math.cos(ax), Math.sin(ax), 0];
+  V = [-Math.sin(ax)*cf, Math.cos(ax)*cf, sf];
+  AXIS = [U[1]*V[2]-U[2]*V[1], U[2]*V[0]-U[0]*V[2], U[0]*V[1]-U[1]*V[0]];
+}
 
 var cv = document.getElementById('stage'), ctx = cv.getContext('2d');
 var W = 0, H = 0, K = 1, OX = 0, OY = 0, headLayer = null, labelLayer = null;
@@ -578,7 +587,7 @@ var curPhoto = 0;    /* 相册内当前照片下标 */
    这样即便环在按下到抬起之间轻微转动、或鼠标抖动，也能稳定点中（PC 端尤其关键） */
 var downX = 0, downY = 0, downTime = 0, downHit = -1;
 /* —— 触屏/鼠标拖动旋转：按住卡片外的任意位置左右拖动即可转动照片环，松手带惯性 —— */
-var dragging = false, dragStartX = 0, dragStartSpin = 0, dragLastX = 0, dragLastT = 0;
+var dragging = false, dragStartX = 0, dragStartY = 0, dragStartSpin = 0, dragStartAxis = 25.5, dragLastX = 0, dragLastT = 0;
 var DRAG_SENS = Math.PI * 3.0;   /* 拖满一屏宽对应的旋转弧度 */
 
 cv.addEventListener('pointerdown', function(e){
@@ -587,6 +596,8 @@ cv.addEventListener('pointerdown', function(e){
   downHit = pickCard(p[0], p[1]);
   /* 开始潜在拖动：先不置 dragging，等移动超过阈值再确认为拖，避免误伤单击 */
   dragStartX = dragLastX = e.clientX;
+  dragStartY = e.clientY;
+  dragStartAxis = RING.axis;
   dragStartSpin = smoothSpin;
   dragLastT = performance.now();
 });
@@ -599,6 +610,7 @@ cv.addEventListener('pointermove', function(e){
   }
   if (dragging){
     var target = dragStartSpin - (e.clientX - dragStartX) / window.innerWidth * DRAG_SENS;
+    setAxis(dragStartAxis - (e.clientY - dragStartY) / window.innerHeight * 90);  /* 上拖抬高视角 */
     var nowT = performance.now();
     var dts = Math.max((nowT - dragLastT) / 1000, 1e-3);
     spinVel = (target - smoothSpin) / dts;              /* 记录实时角速度供松手惯性 */
@@ -618,7 +630,7 @@ if (!window.PointerEvent){
   cv.addEventListener('touchstart', function(e){
     var t=e.changedTouches[0]; tStartX=t.clientX; tStartY=t.clientY;
     downX=t.clientX; downY=t.clientY; downTime=Date.now();
-    dragStartX=dragLastX=t.clientX; dragStartSpin=smoothSpin; dragLastT=performance.now();
+    dragStartX=dragLastX=t.clientX; dragStartY=t.clientY; dragStartSpin=smoothSpin; dragStartAxis=RING.axis; dragLastT=performance.now();
     var p=clientToCanvas(t.clientX,t.clientY); downHit=pickCard(p[0],p[1]);
   }, {passive:true});
   cv.addEventListener('touchmove', function(e){
@@ -627,6 +639,7 @@ if (!window.PointerEvent){
     if(!dragging && moved>10){ dragging=true; mouseX=null; hasMouse=false; setHover(-1); }
     if(dragging){
       var target=dragStartSpin-(t.clientX-dragStartX)/window.innerWidth*DRAG_SENS;
+      setAxis(dragStartAxis-(t.clientY-dragStartY)/window.innerHeight*90);
       var nowT=performance.now(); var dts=Math.max((nowT-dragLastT)/1000,1e-3);
       spinVel=(target-smoothSpin)/dts; smoothSpin=target;
       dragLastX=t.clientX; dragLastT=nowT; downTime=0;
