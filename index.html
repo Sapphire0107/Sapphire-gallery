@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-store">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>我的光影相册 · Photo Gallery</title>
 <!--
@@ -600,6 +601,29 @@ function endDrag(){
 }
 window.addEventListener('pointerup', endDrag);
 window.addEventListener('pointercancel', endDrag);
+
+/* —— 兜底：不支持 PointerEvent 的移动浏览器改用 Touch 事件驱动同一套拖动逻辑 —— */
+if (!window.PointerEvent){
+  cv.addEventListener('touchstart', function(e){
+    var t=e.changedTouches[0]; tStartX=t.clientX; tStartY=t.clientY;
+    downX=t.clientX; downY=t.clientY; downTime=Date.now();
+    dragStartX=dragLastX=t.clientX; dragStartSpin=smoothSpin; dragLastT=performance.now();
+    var p=clientToCanvas(t.clientX,t.clientY); downHit=pickCard(p[0],p[1]);
+  }, {passive:true});
+  cv.addEventListener('touchmove', function(e){
+    var t=e.changedTouches[0];
+    var moved=Math.abs(t.clientX-downX)+Math.abs(t.clientY-downY);
+    if(!dragging && moved>10){ dragging=true; mouseX=null; hasMouse=false; setHover(-1); }
+    if(dragging){
+      var target=dragStartSpin+(t.clientX-dragStartX)/window.innerWidth*DRAG_SENS;
+      var nowT=performance.now(); var dts=Math.max((nowT-dragLastT)/1000,1e-3);
+      spinVel=(target-smoothSpin)/dts; smoothSpin=target;
+      dragLastX=t.clientX; dragLastT=nowT; downTime=0;
+    }
+  }, {passive:true});
+  window.addEventListener('touchend', endDrag);
+  window.addEventListener('touchcancel', endDrag);
+}
 cv.addEventListener('pointerup', function(e){
   if (lb.classList.contains('open')){ downHit = -1; return; }
   var moved = Math.abs(e.clientX - downX) + Math.abs(e.clientY - downY);
