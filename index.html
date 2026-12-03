@@ -789,9 +789,13 @@ function persistAllAlbums(){
   });
 }
 
-/* 首次打开默认只有一个空相册，不预置任何示例照片 */
+/* 首次打开默认 12 个空相册（不含图片），名称为 相册 1 ~ 相册 12 */
 function defaultAlbums(){
-  return [{ id: 'a-' + Date.now(), name: '相册 1', photos: [] }];
+  var out = [];
+  for (var i = 0; i < 12; i++){
+    out.push({ id: 'a-' + Date.now() + '-' + i, name: '相册 ' + (i + 1), photos: [] });
+  }
+  return out;
 }
 
 /* 预加载所有相册封面到 albumCovers，完成后按数量重建环 */
