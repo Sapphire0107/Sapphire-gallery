@@ -610,7 +610,7 @@ cv.addEventListener('pointermove', function(e){
   }
   if (dragging){
     var target = dragStartSpin - (e.clientX - dragStartX) / window.innerWidth * DRAG_SENS;
-    setAxis(dragStartAxis - (e.clientY - dragStartY) / window.innerHeight * 90);  /* 上拖抬高视角 */
+    setAxis(dragStartAxis - (e.clientY - dragStartY) / window.innerHeight * 160);  /* 上拖抬高视角 */
     var nowT = performance.now();
     var dts = Math.max((nowT - dragLastT) / 1000, 1e-3);
     spinVel = (target - smoothSpin) / dts;              /* 记录实时角速度供松手惯性 */
@@ -639,7 +639,7 @@ if (!window.PointerEvent){
     if(!dragging && moved>10){ dragging=true; mouseX=null; hasMouse=false; setHover(-1); }
     if(dragging){
       var target=dragStartSpin-(t.clientX-dragStartX)/window.innerWidth*DRAG_SENS;
-      setAxis(dragStartAxis-(t.clientY-dragStartY)/window.innerHeight*90);
+      setAxis(dragStartAxis-(t.clientY-dragStartY)/window.innerHeight*160);
       var nowT=performance.now(); var dts=Math.max((nowT-dragLastT)/1000,1e-3);
       spinVel=(target-smoothSpin)/dts; smoothSpin=target;
       dragLastX=t.clientX; dragLastT=nowT; downTime=0;
