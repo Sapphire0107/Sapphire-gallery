@@ -227,14 +227,33 @@ function drawCover(x, im, w, h){
   x.drawImage(im, sx, sy, sw, sh, 0, 0, w, h);
 }
 
-/* 照片未加载完成时的占位色块（带序号），避免空卡 */
-var PAL = ['#6a4c93','#2c3e50','#16a085','#e67e22','#c0392b','#8e44ad','#2980b9','#27ae60','#d35400','#34495e','#f39c12','#7f8c8d'];
+/* 空相册占位：哑光石材质感色块（对齐原始组件视频），无数字 */
+var PAL = ['#1b1b1d','#8d8d89','#b4552f','#2f5d46','#e8e2d4','#b98d4f','#3d4a63','#a03d2e','#23252b','#7d7a72','#c96a35','#4a4f45'];
 function placeholder(x, idx){
   x.fillStyle = PAL[idx % PAL.length]; x.fillRect(0,0,TS,TS);
-  x.fillStyle = 'rgba(255,255,255,0.85)';
-  x.font = '700 ' + Math.round(TS*0.28) + 'px ' + SANS;
-  x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.fillText(String(idx+1), TS/2, TS/2);
+  var r = rng(0x51F300 + idx * 7919);
+  /* 斑驳石纹：随机明暗斑块（每张卡纹理固定，重绘不跳变） */
+  for (var i=0;i<26;i++){
+    var cx = r()*TS, cy = r()*TS, rad = TS*(0.05 + r()*0.16);
+    var light = r() < 0.5, a = 0.05 + r()*0.10;
+    var g = x.createRadialGradient(cx,cy,0,cx,cy,rad);
+    g.addColorStop(0, light ? 'rgba(255,255,255,'+a+')' : 'rgba(0,0,0,'+a+')');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g; x.beginPath(); x.arc(cx,cy,rad,0,6.283); x.fill();
+  }
+  /* 细脉纹 */
+  x.strokeStyle = 'rgba(255,255,255,0.05)'; x.lineWidth = TS*0.004;
+  for (var v=0;v<4;v++){
+    x.beginPath();
+    x.moveTo(r()*TS, r()*TS);
+    x.bezierCurveTo(r()*TS,r()*TS, r()*TS,r()*TS, r()*TS,r()*TS);
+    x.stroke();
+  }
+  /* 整体轻微明暗渐变，模拟磨砂表面受光 */
+  var vg = x.createLinearGradient(0,0,TS,TS);
+  vg.addColorStop(0, 'rgba(255,255,255,' + (0.04 + r()*0.05).toFixed(3) + ')');
+  vg.addColorStop(1, 'rgba(0,0,0,0.06)');
+  x.fillStyle = vg; x.fillRect(0,0,TS,TS);
 }
 
 /* 每个相册的封面图缓存（与 ALBUMS 一一对应；null 表示未就绪或空相册） */
