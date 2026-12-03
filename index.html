@@ -873,27 +873,29 @@ function persistAllAlbums(){
   });
 }
 
-/* 首次打开默认 12 个空相册（不含图片），名称为 相册 1 ~ 相册 12 */
+/* 首次打开默认相册：2 个空相册 + Sapphire 1~10（每相册 1 张照片，随站点发布） */
 function defaultAlbums(){
-  var out = [];
-  for (var i = 0; i < 12; i++){
-    out.push({ id: 'a-' + Date.now() + '-' + i, name: '相册 ' + (i + 1), photos: [] });
-  }
-  out.push(sapphireAlbum());
-  return out;
+  var out = [
+    { id: 'a-' + Date.now() + '-1', name: '相册 1', photos: [] },
+    { id: 'a-' + Date.now() + '-2', name: '相册 2', photos: [] }
+  ];
+  return out.concat(sapphireAlbums());
 }
-/* 内置「Sapphire」相册：照片随网站一起发布，所有访客可见 */
-function sapphireAlbum(){
+function sapphireAlbums(){
   var files = [
     'IMG_20260916_200917.jpg','IMG_20260213_193141.jpg','IMG_20261024_135323.jpg','IMG_20261031_105112.jpg',
     'IMG_20261101_125917.jpg','IMG_20261114_171820.jpg','IMG_20261114_183042.jpg','IMG_20261129_134731.jpg',
     'IMG_4658.jpg','image_1795792499667.jpg'
   ];
-  var photos = [];
+  var out = [];
   for (var i = 0; i < files.length; i++){
-    photos.push({ src: 'photos/' + files[i], name: 'Sapphire ' + (i + 1) });
+    out.push({
+      id: 'default-sapphire-' + (i + 1),
+      name: 'Sapphire ' + (i + 1),
+      photos: [{ src: 'photos/' + files[i], name: 'Sapphire ' + (i + 1) }]
+    });
   }
-  return { id: 'default-sapphire', name: 'Sapphire', photos: photos };
+  return out;
 }
 
 /* 预加载所有相册封面到 albumCovers，完成后按数量重建环 */
@@ -1057,31 +1059,31 @@ openGalleryDB(function(db){
     var getAll = db.transaction('albums','readonly').objectStore('albums').getAll();
     getAll.onsuccess = function(){
       var recs = getAll.result || [];
-      if (!recs.length){ ALBUMS = defaultAlbums(); persistAllAlbums(); }
-      else {
-        ALBUMS = recs;
-        /* 老数据迁移：缺少内置 Sapphire 相册时自动追加；已有则把照片顺序与线上版本同步（保留本地改名/感想） */
-        var idx = -1;
-        for (var k = 0; k < ALBUMS.length; k++){ if (ALBUMS[k].id === 'default-sapphire'){ idx = k; break; } }
-        if (idx < 0){
-          ALBUMS.push(sapphireAlbum());
-          persistAlbum(ALBUMS.length - 1);
-        } else {
-          var fresh = sapphireAlbum().photos;
-          var cur = ALBUMS[idx].photos || [];
-          ALBUMS[idx].photos = fresh.map(function(np){
-            for (var m = 0; m < cur.length; m++){
-              if (cur[m] && cur[m].src === np.src){
-                np.note = cur[m].note || '';
-                /* 仅当本地名字是默认编号名时跟随新顺序重新编号，自定义名字原样保留 */
-                if (!/^Sapphire \d+$/.test(cur[m].name || '')) np.name = cur[m].name;
-                break;
-              }
-            }
-            return np;
-          });
-          persistAlbum(idx);
+      if (!recs.length){
+        ALBUMS = defaultAlbums(); persistAllAlbums();
+      } else {
+        /* 内置 Sapphire 相册迁移：旧合集拆为 10 个独立相册，自定义名字/感想按照片保留 */
+        var legacy = null, have = {}, keep = [];
+        for (var k = 0; k < recs.length; k++){
+          var a = recs[k], aid = String(a.id);
+          if (aid === 'default-sapphire'){ legacy = a; removeFromDB(aid); continue; }
+          if (aid.indexOf('default-sapphire-') === 0){ have[aid] = a; removeFromDB(aid); continue; }
+          keep.push(a);
         }
+        ALBUMS = keep.concat(sapphireAlbums().map(function(alb){
+          var src = alb.photos[0];
+          var olds = [have[alb.id], legacy];
+          for (var m = 0; m < olds.length; m++){
+            var op = olds[m] ? (olds[m].photos || []).filter(function(pp){ return pp.src === src.src; })[0] : null;
+            if (op){
+              src.note = op.note || '';
+              if (!/^Sapphire \d+$/.test(op.name || '')) src.name = op.name;
+              break;
+            }
+          }
+          return alb;
+        }));
+        persistAllAlbums();
       }
       preloadCovers();
     };
