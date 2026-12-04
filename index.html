@@ -172,7 +172,7 @@
   <div id="lb-edit-hint">&#9998; 点击名字可直接修改这张照片 · 回车保存</div>
   <div id="lb-note" contenteditable="true" spellcheck="false" title="点击写下这张照片的感想"></div>
   <div id="lb-note-hint">&#9998; 点击可写下这张照片的感想 · 回车保存</div>
-  <div id="lb-zoom-hint">滚轮 / 双指缩放 · 双击复位 · 放大后可拖动平移</div>
+  <div id="lb-zoom-hint">左右滑动切换相册 · 上下滑动切换照片 · 滚轮/双指缩放 · 双击复位</div>
   <div id="lb-count"></div>
   <div class="lb-btn" id="lb-prev">&#8249;</div>
   <div class="lb-btn" id="lb-next">&#8250;</div>
@@ -932,12 +932,39 @@ function closeLightbox(){
   window.__play();                /* 关闭后恢复动画 */
 }
 
+/* 在灯箱内切换到上/下一个相册（保持灯箱打开，定位到第 1 张照片） */
+function switchAlbum(d){
+  var n = curAlbum + d;
+  if (n < 0 || n >= ALBUMS.length){ showToast(d < 0 ? '已经是第一个相册' : '已经是最后一个相册'); return; }
+  showAlbumPhoto(n, 0);
+}
+/* 触屏滑动切换：左右滑=切换相册，上下滑=切换照片 */
+var lbSwipe = null;
+lb.addEventListener('touchstart', function(e){
+  if (e.touches.length !== 1) { lbSwipe = null; return; }
+  var t = e.touches[0];
+  var ae = document.activeElement;
+  if (ae && ae !== document.body && ae.getAttribute && ae.getAttribute('contenteditable') === 'true'){ lbSwipe = null; return; }
+  lbSwipe = { x: t.clientX, y: t.clientY, t: Date.now() };
+}, { passive: true });
+lb.addEventListener('touchend', function(e){
+  if (!lbSwipe) return;
+  var t = (e.changedTouches && e.changedTouches[0]) || null;
+  var sw = lbSwipe; lbSwipe = null;
+  if (!t || !lb.classList.contains('open')) return;
+  var dx = t.clientX - sw.x, dy = t.clientY - sw.y;
+  var ax = Math.abs(dx), ay = Math.abs(dy);
+  if (Math.max(ax, ay) < 48 || Date.now() - sw.t > 1200) return;   /* 太短/太慢不算滑动 */
+  if (ax >= ay){ switchAlbum(dx < 0 ? 1 : -1); }                    /* 左滑=下一个相册，右滑=上一个 */
+  else { dy < 0 ? showAlbumPhoto(curAlbum, curPhoto + 1) : showAlbumPhoto(curAlbum, curPhoto - 1); }  /* 上滑=下一张，下滑=上一张 */
+}, { passive: true });
+
 document.getElementById('lb-close').addEventListener('click', closeLightbox);
-document.getElementById('lb-prev').addEventListener('click', function(e){ e.stopPropagation(); if (curAlbum >= 0) showAlbumPhoto(curAlbum, curPhoto - 1); });
-document.getElementById('lb-next').addEventListener('click', function(e){ e.stopPropagation(); if (curAlbum >= 0) showAlbumPhoto(curAlbum, curPhoto + 1); });
+document.getElementById('lb-prev').addEventListener('click', function(e){ e.stopPropagation(); if (curAlbum >= 0) switchAlbum(-1); });
+document.getElementById('lb-next').addEventListener('click', function(e){ e.stopPropagation(); if (curAlbum >= 0) switchAlbum(1); });
 lb.addEventListener('click', function(e){ if (e.target === lb) closeLightbox(); });
 lbImg.addEventListener('click', function(e){ e.stopPropagation(); });
-/* 键盘：左右在"本相册内"切换，ESC 关闭 */
+/* 键盘：左右=切换相册，上下=切换照片，ESC 关闭 */
 document.addEventListener('keydown', function(e){
   if (!lb.classList.contains('open')) return;
   var ae = document.activeElement;
@@ -946,8 +973,10 @@ document.addEventListener('keydown', function(e){
     return;                          /* 正在编辑名字：不翻页、不关闭 */
   }
   if (e.key === 'Escape') closeLightbox();
-  else if (e.key === 'ArrowLeft'){ e.preventDefault(); if (curAlbum >= 0) showAlbumPhoto(curAlbum, curPhoto - 1); }
-  else if (e.key === 'ArrowRight'){ e.preventDefault(); if (curAlbum >= 0) showAlbumPhoto(curAlbum, curPhoto + 1); }
+  else if (e.key === 'ArrowLeft'){ e.preventDefault(); if (curAlbum >= 0) switchAlbum(-1); }
+  else if (e.key === 'ArrowRight'){ e.preventDefault(); if (curAlbum >= 0) switchAlbum(1); }
+  else if (e.key === 'ArrowUp'){ e.preventDefault(); if (curAlbum >= 0) showAlbumPhoto(curAlbum, curPhoto - 1); }
+  else if (e.key === 'ArrowDown'){ e.preventDefault(); if (curAlbum >= 0) showAlbumPhoto(curAlbum, curPhoto + 1); }
 });
 
 /* 上传/新建控件 */
