@@ -131,7 +131,7 @@
 </style>
 </head>
 <body>
-<div id="tip">流星划过星空 · 左右拖动旋转照片环 · 上下拖动改变视角 · 单击卡片进入相册 · 左下角可新建相册</div>
+<div id="tip">流星划过星空 · 左右拖动旋转 · 上下拖动改变视角 · 滚轮/双指缩放 · 单击卡片进入相册</div>
 <canvas id="stage"></canvas>
 
 <!-- 上传照片控件（追加到现有照片之后） -->
@@ -458,7 +458,7 @@ function resize(){
 }
 
 function project(p){
-  var k = RING.a*K*RING.dist/(RING.dist-p[2]);
+  var k = RING.a*K*RING.dist*(RING.zoom||1)/(RING.dist-p[2]);
   return [ d2sx(RING.cx)+k*p[0], d2sy(RING.cy)+k*p[1], k ];
 }
 function roundRectPath(x,w,h,r){
@@ -594,6 +594,9 @@ function frame(now){
     smoothAxis += axisVel*dt;
     axisVel *= Math.exp(-dt*3.2);
   }
+  /* 缩放阻尼：平滑追随目标倍率（滚轮/双指），与拖动同款手感 */
+  smoothZoom += (targetZoom - smoothZoom) * (1 - Math.exp(-dt*10));
+  RING.zoom = smoothZoom;
   setAxis(smoothAxis);
   render(tBg, dt);
   requestAnimationFrame(frame);
@@ -646,6 +649,7 @@ var downX = 0, downY = 0, downTime = 0, downHit = -1;
 /* —— 触屏/鼠标拖动旋转：按住卡片外的任意位置左右拖动即可转动照片环，松手带惯性 —— */
 var dragging = false, dragStartX = 0, dragStartY = 0, dragStartSpin = 0, dragStartAxis = 25.5, dragLastX = 0, dragLastT = 0;
 var targetAxis = 25.5, smoothAxis = 25.5, axisVel = 0;   /* y 轴阻尼：目标角、平滑角、松手滑行角速度 */
+var targetZoom = 1, smoothZoom = 1;                       /* 环缩放：滚轮/双指目标值 + 阻尼平滑 */
 var targetSpin = 0;                                        /* x 轴阻尼：拖动目标角（非拖动时始终与 smoothSpin 同步） */
 var DRAG_SENS = Math.PI * 3.0;   /* 拖满一屏宽对应的旋转弧度 */
 
@@ -720,6 +724,39 @@ cv.addEventListener('pointerup', function(e){
 });
 cv.addEventListener('pointercancel', function(){ downHit = -1; downTime = 0; });
 cv.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+
+/* —— 缩放：PC 滚轮 / 手机双指捏合，带阻尼平滑 —— */
+var ZOOM_MIN = 0.5, ZOOM_MAX = 2.0;
+cv.addEventListener('wheel', function(e){
+  if (lb.classList.contains('open')) return;   /* 灯箱内不缩放 */
+  e.preventDefault();
+  var f = Math.exp(-e.deltaY * 0.0014);        /* 向上滚=放大，向下滚=缩小（与地图/浏览器习惯一致） */
+  targetZoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, targetZoom * f));
+}, { passive: false });
+
+var pinchStartDist = 0, pinchStartZoom = 1;
+cv.addEventListener('touchstart', function(e){
+  if (e.touches.length === 2){
+    /* 双指捏合开始：取消单指拖动手势，记录基准距离与倍率 */
+    dragging = false; downTime = 0;
+    var dx = e.touches[0].clientX - e.touches[1].clientX;
+    var dy = e.touches[0].clientY - e.touches[1].clientY;
+    pinchStartDist = Math.sqrt(dx*dx + dy*dy);
+    pinchStartZoom = targetZoom;
+  }
+}, { passive: true });
+cv.addEventListener('touchmove', function(e){
+  if (e.touches.length !== 2 || !pinchStartDist) return;
+  e.preventDefault();
+  var dx = e.touches[0].clientX - e.touches[1].clientX;
+  var dy = e.touches[0].clientY - e.touches[1].clientY;
+  var d = Math.sqrt(dx*dx + dy*dy);
+  if (d > 0){
+    targetZoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, pinchStartZoom * d / pinchStartDist));
+  }
+}, { passive: false });
+cv.addEventListener('touchend', function(e){ if (e.touches.length < 2) pinchStartDist = 0; }, { passive: true });
+cv.addEventListener('touchcancel', function(){ pinchStartDist = 0; }, { passive: true });
 
 /* —— 可编辑照片名：修改后写回当前相册的当前照片并持久化，编辑中不触发翻页/关闭 —— */
 lbCap.setAttribute('data-editing', '0');
@@ -1067,6 +1104,7 @@ if (resetBtn){
           mouseX = null; hasMouse = false; hoverIdx = -1;
           targetAxis = 25.5; smoothAxis = 25.5; targetSpin = smoothSpin;
           setAxis(25.5);
+          targetZoom = 1; smoothZoom = 1;
           sapphireRevealed = false;
           if (sapphireBtn) sapphireBtn.innerHTML = '<span class="ic">&#10022;</span>查看 Sapphire 相册';
           persistAllAlbums();
