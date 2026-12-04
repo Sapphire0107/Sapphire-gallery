@@ -650,6 +650,11 @@ var targetSpin = 0;                                        /* x 轴阻尼：拖�
 var DRAG_SENS = Math.PI * 3.0;   /* 拖满一屏宽对应的旋转弧度 */
 
 cv.addEventListener('pointerdown', function(e){
+  dragging = false; axisVel = 0;   /* 自愈：清除残留手势状态，避免点击按钮后拖动失灵 */
+  if (document.activeElement && document.activeElement !== document.body &&
+      document.activeElement.getAttribute && document.activeElement.getAttribute('contenteditable') === 'true'){
+    document.activeElement.blur();
+  }
   downX = e.clientX; downY = e.clientY; downTime = Date.now();
   var p = clientToCanvas(e.clientX, e.clientY);
   downHit = pickCard(p[0], p[1]);
@@ -677,6 +682,7 @@ cv.addEventListener('pointermove', function(e){
 }, { passive: true });
 function endDrag(){
   if (dragging){ dragging = false; spinVel *= 0.35; axisVel *= 0.5; }    /* 松手：保留部分惯性自然衰减 */
+  downTime = 0;
 }
 window.addEventListener('pointerup', endDrag);
 window.addEventListener('pointercancel', endDrag);
