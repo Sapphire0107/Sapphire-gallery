@@ -887,13 +887,9 @@ function persistAllAlbums(){
   });
 }
 
-/* 首次打开默认相册：Sapphire 1~10（每相册 1 张照片，随站点发布）+ 14 个空相册 */
+/* 首次打开默认相册：仅 24 个 Sapphire 照片相册（隐藏时显示为 24 个占位块） */
 function defaultAlbums(){
-  var out = sapphireAlbums();
-  for (var i = 0; i < 14; i++){
-    out.push({ id: 'a-' + Date.now() + '-' + i, name: '相册 ' + (i + 1), photos: [] });
-  }
-  return out;
+  return sapphireAlbums();
 }
 function sapphireAlbums(){
   var files = [
@@ -1109,6 +1105,8 @@ openGalleryDB(function(db){
           var a = recs[k], aid = String(a.id);
           if (aid === 'default-sapphire'){ legacy = a; removeFromDB(aid); continue; }
           if (aid.indexOf('default-sapphire-') === 0){ have[aid] = a; removeFromDB(aid); continue; }
+          /* 历史遗留的默认空相册（相册 N）一并清除，保证初始恰好 24 个卡片 */
+          if (a.photos.length === 0 && /^相册 \d+$/.test(a.name || '')){ removeFromDB(aid); continue; }
           keep.push(a);
         }
         ALBUMS = keep.concat(sapphireAlbums().map(function(alb){
