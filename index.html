@@ -31,7 +31,7 @@
   #lightbox.open{display:flex;animation:lbFade .25s ease}
   @keyframes lbFade{from{opacity:0}to{opacity:1}}
   #lb-img{max-width:86vw;max-height:78vh;object-fit:contain;border-radius:6px;
-           cursor:grab;touch-action:none;will-change:transform;
+           cursor:grab;touch-action:none;will-change:transform;opacity:1;
           box-shadow:0 12px 48px rgba(0,0,0,0.6);user-select:none;
           transition:opacity .2s ease}
   #lb-cap{margin-top:20px;color:#dcdcdc;font:500 15px/1.4 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;
@@ -53,6 +53,11 @@
   #lb-note:focus{background:rgba(255,255,255,0.13);box-shadow:0 0 0 1px rgba(255,255,255,0.4)}
   #lb-note-hint{margin-top:6px;color:#6f6f6f;
                 font:400 12px/1 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;letter-spacing:.06em;text-align:center}
+  @keyframes lbPhotoIn{from{opacity:0;transform:translate(var(--lbdx,0px),var(--lbdy,0px)) scale(.965)}to{opacity:1;transform:translate(0,0) scale(1)}}
+  #lb-img.lb-anim{animation:lbPhotoIn .26s cubic-bezier(.2,.7,.3,1)}
+  @keyframes lbAlbumIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  #lb-album.lb-anim{animation:lbAlbumIn .24s ease}
+  @media (prefers-reduced-motion: reduce){#lb-img.lb-anim,#lb-album.lb-anim{animation:none}}
   #lb-zoom-hint{margin-top:10px;color:#5c5c5c;
                 font:400 12px/1 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;letter-spacing:.06em;text-align:center}
   #lb-count{margin-top:6px;color:#7d7d7d;font:400 13px/1 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;letter-spacing:.1em}
@@ -893,10 +898,15 @@ if (lbNote){
 }
 
 function showAlbumPhoto(ai, pi){
+  var prevAi = curAlbum, prevPi = curPhoto;
   curAlbum = ai;
   var al = ALBUMS[ai];
   if (!al){ return; }
-  if (lbAlbumName) lbAlbumName.textContent = al.name || ('相册 ' + (ai+1));
+  if (lbAlbumName){
+    lbAlbumName.textContent = al.name || ('相册 ' + (ai+1));
+    lbAlbumName.classList.remove('lb-anim'); void lbAlbumName.offsetWidth;
+    if (ai !== prevAi) lbAlbumName.classList.add('lb-anim');   /* 换相册时标题淡入 */
+  }
   var n = (al.photos ? al.photos.length : 0);
   if (n === 0){
     lbImg.style.opacity = '0'; lbImg.onerror = null;
@@ -907,9 +917,21 @@ function showAlbumPhoto(ai, pi){
   }
   curPhoto = ((pi % n) + n) % n;
   var ph = al.photos[curPhoto];
-  lbImg.style.opacity = '0';
-  lbImg.onload  = function(){ lbImg.style.opacity = '1'; };
-  lbImg.onerror = function(){ lbImg.style.opacity = '1'; };
+  /* 过渡方向：换相册用横向滑入，换照片用纵向滑入（与滑动手势方向一致） */
+  var dx = 0, dy = 0;
+  if (ai !== prevAi){ dx = (ai > prevAi ? 1 : -1) * 56; }
+  else if (curPhoto !== prevPi){
+    var dP = curPhoto - prevPi;
+    if (Math.abs(dP) > 1) dP = (dP > 0 ? 1 : -1);   /* 循环跳转取就近方向 */
+    dy = (dP > 0 ? 1 : -1) * 48;                     /* 下一张从下方滑入 */
+  }
+  lbImg.style.setProperty('--lbdx', dx + 'px');
+  lbImg.style.setProperty('--lbdy', dy + 'px');
+  lbImg.classList.remove('lb-anim');
+  void lbImg.offsetWidth;                            /* 重置动画 */
+  lbImg.classList.add('lb-anim');
+  lbImg.onload = null;
+  lbImg.onerror = null;
   lbImg.src = ph.src;
   resetPhotoZoom();
   lbCap.textContent = ph.name || ('照片 ' + (curPhoto+1));
