@@ -1061,12 +1061,14 @@ function delCurrentAlbum(){
   var pc = al.photos ? al.photos.length : 0;
   askConfirm('确定删除相册「' + nm + '」及其全部 ' + pc + ' 张照片吗？', function(){
     var removedId = al.id;
+    var removedAt = curAlbum;
     ALBUMS.splice(curAlbum, 1);
+    albumCovers.splice(removedAt, 1);          /* 封面数组同步删除，避免其余相册封面错位 */
     removeFromDB(removedId);
     if (!ALBUMS.length){ ALBUMS.push({ id:'a-empty-'+Date.now(), name:'相册 1', photos:[] }); persistAlbum(0); }
     curAlbum = -1; curPhoto = 0;
     closeLightbox();
-    rebuildRing();
+    preloadCovers();                           /* 重建封面与照片环 */
     showToast('已删除相册，照片环已更新');
   });
 }
