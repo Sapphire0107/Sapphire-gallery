@@ -698,6 +698,7 @@ cv.addEventListener('pointerup', function(e){
   downHit = -1;
 });
 cv.addEventListener('pointercancel', function(){ downHit = -1; downTime = 0; });
+cv.addEventListener('contextmenu', function(e){ e.preventDefault(); });
 
 /* —— 可编辑照片名：修改后写回当前相册的当前照片并持久化，编辑中不触发翻页/关闭 —— */
 lbCap.setAttribute('data-editing', '0');
@@ -1034,6 +1035,12 @@ if (resetBtn){
         function applyReset(){
           /* 清空照片与感想，但保留相册数量和名称 */
           ALBUMS.forEach(function(a){ a.photos = []; });
+          /* 复位交互与视角状态：清除可能残留的拖动/阻尼变量 */
+          dragging = false; downTime = 0; downHit = -1;
+          spinVel = 0; axisVel = 0;
+          mouseX = null; hasMouse = false; hoverIdx = -1;
+          targetAxis = 25.5; smoothAxis = 25.5; targetSpin = smoothSpin;
+          setAxis(25.5);
           persistAllAlbums();
           albumCovers = [];
           curAlbum = -1; curPhoto = 0;
