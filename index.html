@@ -30,11 +30,9 @@
             background:rgba(0,0,0,0.92);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
   #lightbox.open{display:flex;animation:lbFade .25s ease}
   @keyframes lbFade{from{opacity:0}to{opacity:1}}
-  #lb-stage{position:relative;display:flex;align-items:center;justify-content:center;max-width:92vw;max-height:80vh}
-  #lb-img,#lb-img-b{max-width:86vw;max-height:78vh;object-fit:contain;border-radius:6px;
+  #lb-img{max-width:86vw;max-height:78vh;object-fit:contain;border-radius:6px;
+          cursor:grab;touch-action:none;will-change:transform;
           box-shadow:0 12px 48px rgba(0,0,0,0.6);user-select:none;display:block}
-  #lb-img{cursor:grab;touch-action:none;will-change:transform}
-  #lb-img-b{position:absolute;inset:0;margin:auto;opacity:0;pointer-events:none;will-change:transform,opacity}
   #lb-cap{margin-top:20px;color:#dcdcdc;font:500 15px/1.4 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;
           letter-spacing:.06em;text-align:center}
   #lb-cap{outline:none;border-radius:8px;padding:4px 14px;cursor:text;
@@ -54,11 +52,6 @@
   #lb-note:focus{background:rgba(255,255,255,0.13);box-shadow:0 0 0 1px rgba(255,255,255,0.4)}
   #lb-note-hint{margin-top:6px;color:#6f6f6f;
                 font:400 12px/1 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;letter-spacing:.06em;text-align:center}
-  @keyframes lbPhotoIn{from{opacity:0;transform:translate(var(--lbdx,0px),var(--lbdy,0px)) scale(.965)}to{opacity:1;transform:translate(0,0) scale(1)}}
-  #lb-img-b.lb-anim{animation:lbPhotoIn .26s cubic-bezier(.2,.7,.3,1) forwards}
-  @keyframes lbAlbumIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
-  #lb-album.lb-anim{animation:lbAlbumIn .24s ease}
-  @media (prefers-reduced-motion: reduce){#lb-img-b.lb-anim,#lb-album.lb-anim{animation:none}}
   #lb-zoom-hint{margin-top:10px;color:#5c5c5c;
                 font:400 12px/1 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;letter-spacing:.06em;text-align:center}
   #lb-count{margin-top:6px;color:#7d7d7d;font:400 13px/1 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;letter-spacing:.1em}
@@ -172,10 +165,7 @@
 
 <!-- 大图查看灯箱 -->
 <div id="lightbox">
-  <div id="lb-stage">
-    <img id="lb-img" src="" alt="照片预览">
-    <img id="lb-img-b" src="" alt="" aria-hidden="true">
-  </div>
+  <img id="lb-img" src="" alt="照片预览">
   <div id="lb-album" contenteditable="true" spellcheck="false" title="点击可直接修改相册名"></div>
   <div id="lb-cap" contenteditable="true" spellcheck="false" title="点击可直接修改这张照片的名字"></div>
   <div id="lb-edit-hint">&#9998; 点击名字可直接修改这张照片 · 回车保存</div>
@@ -670,7 +660,6 @@ function pickCard(px, py){
 /* =============== 灯箱 = 相册浏览器：点击环上相册卡片进入，浏览相册内多张照片 =============== */
 var lb = document.getElementById('lightbox');
 var lbImg = document.getElementById('lb-img');
-var lbImgB = document.getElementById('lb-img-b');
 var lbCap = document.getElementById('lb-cap');
 var lbCount = document.getElementById('lb-count');
 var lbAlbumName = document.getElementById('lb-album');
@@ -908,17 +897,11 @@ function showAlbumPhoto(ai, pi){
   curAlbum = ai;
   var al = ALBUMS[ai];
   if (!al){ return; }
-  if (lbAlbumName){
-    lbAlbumName.textContent = al.name || ('相册 ' + (ai+1));
-    lbAlbumName.classList.remove('lb-anim'); void lbAlbumName.offsetWidth;
-    if (ai !== prevAi) lbAlbumName.classList.add('lb-anim');   /* 换相册时标题淡入 */
-  }
+  if (lbAlbumName) lbAlbumName.textContent = al.name || ('相册 ' + (ai+1));
   var n = (al.photos ? al.photos.length : 0);
   if (n === 0){
     lbPhotoToken++;
     lbImg.removeAttribute('src');
-    if (lbImgB){ lbImgB.removeAttribute('src'); lbImgB.classList.remove('lb-anim'); }
-    lbImg.style.opacity = '0';
     lbCap.textContent = '这个相册还是空的';
     if (lbNote) lbNote.textContent = '';
     lbCount.textContent = '点右下角「上传照片」往里存照片';
@@ -926,39 +909,12 @@ function showAlbumPhoto(ai, pi){
   }
   curPhoto = ((pi % n) + n) % n;
   var ph = al.photos[curPhoto];
-  /* 过渡方向：换相册用横向滑入，换照片用纵向滑入（与滑动手势方向一致） */
-  var dx = 0, dy = 0;
-  if (ai !== prevAi){ dx = (ai > prevAi ? 1 : -1) * 56; }
-  else if (curPhoto !== prevPi){
-    var dP = curPhoto - prevPi;
-    if (Math.abs(dP) > 1) dP = (dP > 0 ? 1 : -1);   /* 循环跳转取就近方向 */
-    dy = (dP > 0 ? 1 : -1) * 48;                     /* 下一张从下方滑入 */
-  }
-  lbImg.style.opacity = '1';
-  /* 预解码 + 双层交叉淡化：旧图始终可见，新图解码完成后淡入覆盖，杜绝闪黑与串图 */
+  /* 预解码后再设图，避免异步加载造成的闪黑与快速切换串图（无过渡动画） */
   var token = ++lbPhotoToken;
-  if (!lbImg.getAttribute('src')){
-    /* 首次显示（相册刚打开）：直接设图，不做淡入 */
-    lbImg.src = ph.src;
-    return;
-  }
   var pre = new Image();
   pre.onload = function(){
-    if (token !== lbPhotoToken) return;              /* 已有更新的切换，丢弃本次 */
-    var doSwap = function(){
-      if (token !== lbPhotoToken) return;
-      lbImg.src = ph.src;
-      lbImgB.classList.remove('lb-anim');
-      lbImgB.style.opacity = '0';
-    };
-    if (!dx && !dy){ doSwap(); return; }             /* 无方向（刷新）直接切换 */
-    lbImgB.src = ph.src;
-    lbImgB.style.setProperty('--lbdx', dx + 'px');
-    lbImgB.style.setProperty('--lbdy', dy + 'px');
-    lbImgB.classList.remove('lb-anim');
-    void lbImgB.offsetWidth;                         /* 重置动画 */
-    lbImgB.classList.add('lb-anim');
-    setTimeout(doSwap, 270);                         /* 动画结束后交换到主图层 */
+    if (token !== lbPhotoToken) return;
+    lbImg.src = ph.src;
   };
   pre.onerror = function(){
     if (token !== lbPhotoToken) return;
