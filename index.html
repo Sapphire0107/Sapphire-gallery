@@ -1143,6 +1143,17 @@ openGalleryDB(function(db){
         ALBUMS = defaultUserAlbums(); persistAllAlbums();
       } else {
         ALBUMS = userRecs;
+        /* 主环相册不足 24 个时自动补足（保留已有相册及其照片） */
+        var maxNo = 0, u;
+        for (u = 0; u < ALBUMS.length; u++){
+          var mm = /^相册 (\d+)$/.exec(ALBUMS[u].name || '');
+          if (mm) maxNo = Math.max(maxNo, +mm[1]);
+        }
+        while (ALBUMS.length < 24){
+          maxNo++;
+          ALBUMS.push({ id: 'a-' + Date.now() + '-' + u + '-' + maxNo, name: '相册 ' + maxNo, photos: [] });
+        }
+        persistAllAlbums();
       }
       USER_ALBUMS = ALBUMS;
       preloadCovers();
