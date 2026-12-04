@@ -178,7 +178,9 @@
  * 关闭网页后再次打开仍会保留你上传的照片与改名。
  * ================================================================== */
 var ALBUMS = [];
-var sapphireRevealed = false;   /* Sapphire 照片默认隐藏，点击「查看 Sapphire 相册」后显示 */
+var sapphireRevealed = false;   /* 是否正在查看 Sapphire 相册视图 */
+var SAPPHIRE = [];              /* Sapphire 相册集（24 张照片相册，独立于主环） */
+var USER_ALBUMS = [];           /* 主环相册集（24 个空相册，与 Sapphire 无关） */
 function isSapphireId(id){ return String(id || '').indexOf('default-sapphire-') === 0; }
 
 /* 超大标题文案（可改成你的名字 / 相册名） */
@@ -887,10 +889,15 @@ function persistAllAlbums(){
   });
 }
 
-/* 首次打开默认相册：仅 24 个 Sapphire 照片相册（隐藏时显示为 24 个占位块） */
-function defaultAlbums(){
-  return sapphireAlbums();
+/* 首次打开默认相册：主环为 24 个空相册（与 Sapphire 相册集无关） */
+function defaultUserAlbums(){
+  var out = [];
+  for (var i = 0; i < 24; i++){
+    out.push({ id: 'a-' + Date.now() + '-' + i, name: '相册 ' + (i + 1), photos: [] });
+  }
+  return out;
 }
+function defaultAlbums(){ return defaultUserAlbums(); }
 function sapphireAlbums(){
   var files = [
     'IMG_20260916_200917.jpg','IMG_20260213_193141.jpg','IMG_20261024_135323.jpg','IMG_20261031_105112.jpg',
@@ -1047,7 +1054,7 @@ if (resetBtn){
       openGalleryDB(function(db){
         function applyReset(){
           /* 清空照片与感想，但保留相册数量和名称 */
-          ALBUMS.forEach(function(a){ if (isSapphireId(a.id)) return; a.photos = []; });   /* 内置 Sapphire 相册不受初始化影响 */
+          ALBUMS.forEach(function(a){ if (isSapphireId(a.id)) return; a.photos = []; });   /* Sapphire 相册集不受初始化影响 */
           /* 复位交互与视角状态：清除可能残留的拖动/阻尼变量 */
           dragging = false; downTime = 0; downHit = -1;
           spinVel = 0; axisVel = 0;
@@ -1077,57 +1084,71 @@ if (resetBtn){
 
 /* —— 查看 / 隐藏 Sapphire 相册：默认隐藏，点击后环上显示 10 个照片相册 —— */
 var sapphireBtn = document.getElementById('sapphire-btn');
+var resetBtnEl = document.getElementById('reset-site');
+function setSapphireUI(){
+  sapphireBtn.innerHTML = '<span class="ic">&#10022;</span>' + (sapphireRevealed ? '返回我的相册' : '查看 Sapphire 相册');
+  /* Sapphire 视图下隐藏上传与初始化入口，避免误操作内置相册 */
+  document.getElementById('lb-upload').style.display = sapphireRevealed ? 'none' : '';
+  resetBtnEl.style.display = sapphireRevealed ? 'none' : '';
+}
 if (sapphireBtn){
   sapphireBtn.addEventListener('click', function(){
     sapphireRevealed = !sapphireRevealed;
-    if (!sapphireRevealed && curAlbum >= 0 && ALBUMS[curAlbum] && isSapphireId(ALBUMS[curAlbum].id)){
-      closeLightbox(); curAlbum = -1;
-    }
-    sapphireBtn.innerHTML = '<span class="ic">&#10022;</span>' + (sapphireRevealed ? '隐藏 Sapphire 相册' : '查看 Sapphire 相册');
+    if (curAlbum >= 0){ closeLightbox(); curAlbum = -1; }
+    if (sapphireRevealed){ USER_ALBUMS = ALBUMS; ALBUMS = SAPPHIRE; }
+    else { ALBUMS = USER_ALBUMS; }
+    setSapphireUI();
     preloadCovers(function(){ rebuildRing(); });
-    showToast(sapphireRevealed ? '已显示 Sapphire 相册' : '已隐藏 Sapphire 相册');
+    showToast(sapphireRevealed ? '已显示 Sapphire 相册' : '已返回我的相册');
   });
 }
 
 /* 启动：从本地库恢复相册（首次写入默认相册），再预加载封面 */
 openGalleryDB(function(db){
-  if (!db){ ALBUMS = defaultAlbums(); preloadCovers(); return; }
+  if (!db){ SAPPHIRE = sapphireAlbums(); ALBUMS = defaultUserAlbums(); USER_ALBUMS = ALBUMS; preloadCovers(); return; }
   try{
     var getAll = db.transaction('albums','readonly').objectStore('albums').getAll();
     getAll.onsuccess = function(){
       var recs = getAll.result || [];
-      if (!recs.length){
-        ALBUMS = defaultAlbums(); persistAllAlbums();
-      } else {
-        /* 内置 Sapphire 相册迁移：旧合集拆为 10 个独立相册，自定义名字/感想按照片保留 */
-        var legacy = null, have = {}, keep = [];
-        for (var k = 0; k < recs.length; k++){
-          var a = recs[k], aid = String(a.id);
-          if (aid === 'default-sapphire'){ legacy = a; removeFromDB(aid); continue; }
-          if (aid.indexOf('default-sapphire-') === 0){ have[aid] = a; removeFromDB(aid); continue; }
-          /* 历史遗留的默认空相册（相册 N）一并清除，保证初始恰好 24 个卡片 */
-          if (a.photos.length === 0 && /^相册 \d+$/.test(a.name || '')){ removeFromDB(aid); continue; }
-          keep.push(a);
-        }
-        ALBUMS = keep.concat(sapphireAlbums().map(function(alb){
-          var src = alb.photos[0];
-          var olds = [have[alb.id], legacy];
-          for (var m = 0; m < olds.length; m++){
-            var op = olds[m] ? (olds[m].photos || []).filter(function(pp){ return pp.src === src.src; })[0] : null;
-            if (op){
-              src.note = op.note || '';
-              if (!/^Sapphire \d+$/.test(op.name || '')) src.name = op.name;
-              break;
-            }
-          }
-          return alb;
-        }));
-        persistAllAlbums();
+      /* —— Sapphire 相册集：以代码定义为准，与本地记录合并（保留自定义名字/感想），独立于主环 —— */
+      var legacy = null, have = {}, userRecs = [];
+      for (var k = 0; k < recs.length; k++){
+        var a = recs[k], aid = String(a.id);
+        if (aid === 'default-sapphire'){ legacy = a; removeFromDB(aid); continue; }
+        if (isSapphireId(aid)){ have[aid] = a; continue; }
+        userRecs.push(a);
       }
+      SAPPHIRE = sapphireAlbums().map(function(alb){
+        var src = alb.photos[0];
+        var old = have[alb.id];
+        if (old){
+          var op = (old.photos || []).filter(function(pp){ return pp.src === src.src; })[0];
+          if (op){
+            src.note = op.note || '';
+            if (!/^Sapphire \d+$/.test(op.name || '')) src.name = op.name;
+          }
+        }
+        return alb;
+      });
+      /* Sapphire 记录写入本地库，下次加载可保留改名/感想 */
+      openGalleryDB(function(db2){
+        if (!db2) return;
+        try{
+          var st2 = db2.transaction('albums','readwrite').objectStore('albums');
+          SAPPHIRE.forEach(function(alb){ st2.put(JSON.parse(JSON.stringify(alb))); });
+        }catch(err){}
+      });
+      /* —— 主环相册：用户的 24 个空相册（首次）或已保存内容 —— */
+      if (!userRecs.length){
+        ALBUMS = defaultUserAlbums(); persistAllAlbums();
+      } else {
+        ALBUMS = userRecs;
+      }
+      USER_ALBUMS = ALBUMS;
       preloadCovers();
     };
-    getAll.onerror = function(){ ALBUMS = defaultAlbums(); preloadCovers(); };
-  }catch(err){ ALBUMS = defaultAlbums(); preloadCovers(); }
+    getAll.onerror = function(){ SAPPHIRE = sapphireAlbums(); ALBUMS = defaultUserAlbums(); USER_ALBUMS = ALBUMS; preloadCovers(); };
+  }catch(err){ SAPPHIRE = sapphireAlbums(); ALBUMS = defaultUserAlbums(); USER_ALBUMS = ALBUMS; preloadCovers(); }
 });
 
 })();
