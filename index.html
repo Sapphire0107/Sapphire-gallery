@@ -122,8 +122,15 @@
     letter-spacing:.05em;backdrop-filter:blur(6px);box-shadow:0 3px 14px rgba(0,0,0,.35);
     transition:background .2s,transform .2s}
   #export-btn:hover,#import-btn:hover{background:rgba(100,120,170,.45);transform:translateY(-2px)}
-  #export-btn{bottom:22px}
+  #export-btn{bottom:22px;transform:translateX(0)}
   #import-btn{bottom:70px}
+  /* 备份/导入移到新建相册上方一列，避免重叠 */
+  #new-album{bottom:118px}
+  @media (max-width:640px){
+    #export-btn{left:14px;bottom:14px}
+    #import-btn{left:14px;bottom:58px}
+    #new-album{left:14px;bottom:102px}
+  }
   #export-btn .ic,#import-btn .ic{font-size:15px;line-height:1}
   @media (max-width:640px){#export-btn{left:14px;bottom:14px}#import-btn{left:14px;bottom:58px}}
   #sapphire-btn{position:fixed;right:26px;bottom:70px;z-index:30;display:flex;align-items:center;gap:7px;cursor:pointer;
