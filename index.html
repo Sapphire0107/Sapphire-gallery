@@ -1051,7 +1051,7 @@ if (resetBtn){
       openGalleryDB(function(db){
         function applyReset(){
           /* 清空照片与感想，但保留相册数量和名称 */
-          ALBUMS.forEach(function(a){ a.photos = []; });
+          ALBUMS.forEach(function(a){ if (isSapphireId(a.id)) return; a.photos = []; });   /* 内置 Sapphire 相册不受初始化影响 */
           /* 复位交互与视角状态：清除可能残留的拖动/阻尼变量 */
           dragging = false; downTime = 0; downHit = -1;
           spinVel = 0; axisVel = 0;
@@ -1065,7 +1065,7 @@ if (resetBtn){
           curAlbum = -1; curPhoto = 0;
           if (lb.classList.contains('open')) closeLightbox();
           preloadCovers(function(){ rebuildRing(); });
-          showToast('已初始化：全部相册照片已清空');
+          showToast('已初始化：相册照片已清空（Sapphire 相册不受影响）');
         }
         if (!db){ applyReset(); return; }
         try{
