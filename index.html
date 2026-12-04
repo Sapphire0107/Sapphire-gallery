@@ -873,13 +873,13 @@ function persistAllAlbums(){
   });
 }
 
-/* 首次打开默认相册：2 个空相册 + Sapphire 1~10（每相册 1 张照片，随站点发布） */
+/* 首次打开默认相册：Sapphire 1~10（每相册 1 张照片，随站点发布）+ 14 个空相册 */
 function defaultAlbums(){
-  var out = [
-    { id: 'a-' + Date.now() + '-1', name: '相册 1', photos: [] },
-    { id: 'a-' + Date.now() + '-2', name: '相册 2', photos: [] }
-  ];
-  return out.concat(sapphireAlbums());
+  var out = sapphireAlbums();
+  for (var i = 0; i < 14; i++){
+    out.push({ id: 'a-' + Date.now() + '-' + i, name: '相册 ' + (i + 1), photos: [] });
+  }
+  return out;
 }
 function sapphireAlbums(){
   var files = [
@@ -1029,16 +1029,17 @@ if (newAlbumBtn){
 var resetBtn = document.getElementById('reset-site');
 if (resetBtn){
   resetBtn.addEventListener('click', function(){
-    askConfirm('确定初始化吗？\n将删除全部相册和照片，恢复到初始状态（此操作不可撤销）。', function(){
+    askConfirm('确定初始化吗？\n将清空全部相册中的照片和感想（相册本身保留，此操作不可撤销）。', function(){
       openGalleryDB(function(db){
         function applyReset(){
-          ALBUMS = defaultAlbums();
+          /* 清空照片与感想，但保留相册数量和名称 */
+          ALBUMS.forEach(function(a){ a.photos = []; });
           persistAllAlbums();
           albumCovers = [];
           curAlbum = -1; curPhoto = 0;
           if (lb.classList.contains('open')) closeLightbox();
           preloadCovers(function(){ rebuildRing(); });
-          showToast('已初始化：12 个空相册，全部数据已清除');
+          showToast('已初始化：全部相册照片已清空');
         }
         if (!db){ applyReset(); return; }
         try{
