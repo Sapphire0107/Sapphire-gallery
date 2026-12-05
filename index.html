@@ -84,8 +84,8 @@
   #lb-upload .ic{font-size:15px;line-height:1}
   #toast{position:fixed;left:50%;top:74px;transform:translateX(-50%);z-index:40;
     background:rgba(0,0,0,.72);color:#fff;padding:9px 20px;border-radius:22px;
-    font:500 14px/1 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;letter-spacing:.05em;
-    opacity:0;pointer-events:none;transition:opacity .35s;max-width:80vw;text-align:center}
+    font:500 14px/1.45 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;letter-spacing:.05em;
+    opacity:0;pointer-events:none;transition:opacity .35s;max-width:86vw;text-align:center}
   #toast.show{opacity:1}
 
   /* ============ 灯箱顶部的相册名 + 左下角"新建相册"按钮 ============ */
@@ -142,7 +142,7 @@
   @media (max-width:640px){#sapphire-btn{right:14px;bottom:58px;font-size:12px}}
   #cfm-overlay{position:fixed;inset:0;z-index:300;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.62)}
   #cfm-box{background:#1c1c1f;color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:22px 26px;max-width:80vw;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.55)}
-  #cfm-text{font:500 15px/1.5 "Microsoft YaHei","PingFang SC",sans-serif;margin-bottom:18px}
+  #cfm-text{font:500 15px/1.5 "Microsoft YaHei","PingFang SC",sans-serif;margin-bottom:18px;white-space:pre-line}
   #cfm-btns{display:flex;gap:12px;justify-content:center}
   #cfm-btns span{cursor:pointer;padding:9px 20px;border-radius:22px;font:600 14px/1 "Microsoft YaHei","PingFang SC",sans-serif;user-select:none}
   #cfm-no{background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.22);color:#ddd}
@@ -546,7 +546,8 @@ window.addEventListener('mousemove', function(e){
   hasMouse = true;
   mouseX = e.clientX / window.innerWidth;
   var p = clientToCanvas(e.clientX, e.clientY); mCvX = p[0]; mCvY = p[1];
-  var tp=document.getElementById('tip'); if(tp) tp.classList.add('hide');
+  /* 只读保护时保留顶部提示条，别把"数据安全警告"跟着提示一起藏掉 */
+  if (!storageBlocked){ var tp=document.getElementById('tip'); if(tp) tp.classList.add('hide'); }
 });
 window.addEventListener('mouseleave', function(){ hasMouse = false; mouseX = null; setHover(-1); });
 
@@ -790,7 +791,7 @@ lbCap.addEventListener('blur', function(){
   var al = (curAlbum >= 0 && ALBUMS[curAlbum]) ? ALBUMS[curAlbum] : null;
   if (al && al.photos && al.photos[curPhoto]){
     var v = (lbCap.textContent || '').replace(/\s+/g,' ').trim();
-    if (v){ if (v !== al.photos[curPhoto].name){ al.photos[curPhoto].name = v; persistAlbum(curAlbum); showToast('已保存照片名字'); } }
+    if (v){ if (v !== al.photos[curPhoto].name){ al.photos[curPhoto].name = v; saveAlbumAt(curAlbum, '已保存照片名字'); } }
     else { lbCap.textContent = al.photos[curPhoto].name || ('照片 ' + (curPhoto+1)); }
   }
 });
@@ -863,7 +864,7 @@ lbAlbumName.addEventListener('blur', function(){
   if (!al) return;
   var v = (lbAlbumName.textContent || '').replace(/\s+/g,' ').trim();
   if (v){
-    if (v !== al.name){ al.name = v; persistAlbum(curAlbum); showToast('已保存相册名'); }
+    if (v !== al.name){ al.name = v; saveAlbumAt(curAlbum, '已保存相册名'); }
   } else {
     lbAlbumName.textContent = al.name || ('相册 ' + (curAlbum+1));
   }
@@ -887,7 +888,7 @@ if (lbNote){
     var ph = (al && al.photos && al.photos[curPhoto]) ? al.photos[curPhoto] : null;
     if (!ph) return;
     var v = (lbNote.textContent || '').replace(/\n{3,}/g,'\n\n').trim();
-    if (v !== (ph.note || '')){ ph.note = v; persistAlbum(curAlbum); showToast('已保存感想'); }
+    if (v !== (ph.note || '')){ ph.note = v; saveAlbumAt(curAlbum, '已保存感想'); }
   });
 }
 
@@ -995,11 +996,11 @@ var uploadBtn  = document.getElementById('lb-upload');
 var newAlbumBtn = document.getElementById('new-album');
 var toastEl    = document.getElementById('toast');
 var toastTimer = null;
-function showToast(msg){
+function showToast(msg, dur){
   if (!toastEl) return;
   toastEl.textContent = msg; toastEl.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(function(){ toastEl.classList.remove('show'); }, 2600);
+  toastTimer = setTimeout(function(){ toastEl.classList.remove('show'); }, dur || 2600);
 }
 
 /* 相册数量变化后重建环形布局与封面纹理：卡片随数量按比例缩小，避免拥挤 */
@@ -1022,43 +1023,318 @@ function refreshAlbumCover(ai, after){
   albumCovers[ai] = im;
 }
 
-/* —— IndexedDB 本地存储：整个相册结构存进浏览器，关掉/刷新页面后仍会自动恢复 —— */
+/* ================================================================== *
+ * 本地存储层（IndexedDB）
+ * 三条硬规则，专门用来消灭"看起来保存了、其实丢了"：
+ *   1) 任何写入都要等事务 oncomplete 才算成功；失败必须明确告诉用户，不再静默吞掉；
+ *   2) 会覆盖/删除已有照片的操作（初始化、导入、旧数据迁移）先留还原点，
+ *      还原点建不出来就先问用户，绝不静默丢数据；
+ *   3) 启动时如果读不出本地数据，进入只读保护模式：宁可这次不保存，也不覆盖旧照片。
+ * ================================================================== */
+var DB_NAME = 'gallery_albums_db';
+var DB_VER = 2;                  /* v2 起新增还原点 store（backups），不改变 albums 结构 */
+var DB_STORE = 'albums';
+var DB_BACKUP = 'backups';
 var GALLERY_DB = null;
-function openGalleryDB(cb){
-  if (GALLERY_DB){ cb(GALLERY_DB); return; }
-  if (!window.indexedDB){ cb(null); return; }
-  var req;
-  try { req = indexedDB.open('gallery_albums_db', 1); }
-  catch(err){ cb(null); return; }
-  req.onupgradeneeded = function(e){
-    var db = e.target.result;
-    if (!db.objectStoreNames.contains('albums')) db.createObjectStore('albums', { keyPath:'id' });
-  };
-  req.onsuccess = function(e){ GALLERY_DB = e.target.result; cb(GALLERY_DB); };
-  req.onerror   = function(){ cb(null); };
+var dbOpening = null;
+var dbBlocked = false;           /* 其它标签页占用导致升级被挡住 */
+var storageBlocked = null;       /* 非空 = 只读保护模式（值为错误对象） */
+var peerChannel = null;
+var peerWarnAt = 0;
+var TAB_ID = 'tab-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+
+/* —— 唯一 ID：优先 crypto.randomUUID（强唯一）；降级也要带随机位，绝不只用 Date.now() —— *
+ * 旧实现 "a-" + Date.now() 在快速连点 / 同毫秒创建时必然撞 id，
+ * 而 IndexedDB 的 keyPath 是 id，撞了就是直接覆盖掉上一个相册。 */
+var uidSeq = 0;
+function uid(prefix){
+  var p = prefix || 'a';
+  var c = window.crypto || window.msCrypto;
+  try{
+    if (c && typeof c.randomUUID === 'function') return p + '-' + c.randomUUID();
+  }catch(err){}
+  uidSeq = (uidSeq + 1) % 1679616;
+  var rnd = Math.random().toString(36).slice(2, 10);
+  try{
+    if (c && typeof c.getRandomValues === 'function'){
+      var buf = new Uint32Array(2);
+      c.getRandomValues(buf);
+      rnd = buf[0].toString(36) + buf[1].toString(36);
+    }
+  }catch(err2){}
+  return p + '-' + Date.now().toString(36) + '-' + uidSeq.toString(36) + '-' + rnd;
 }
-function persistAlbum(ai){
-  var al = ALBUMS[ai]; if (!al) return;
-  openGalleryDB(function(db){
-    if (!db) return;
-    try{ var st = db.transaction('albums','readwrite').objectStore('albums'); st.put(JSON.parse(JSON.stringify(al))); }catch(err){}
+
+function cloneData(v){
+  try{ return JSON.parse(JSON.stringify(v)); }catch(err){ return null; }
+}
+
+/* 相册创建时间：新数据写 createdAt；旧数据从 id 里的毫秒时间戳推断，
+   这样换成随机 id 之后，刷新页面相册顺序也不会乱。 */
+function albumCreatedAt(a){
+  if (a && typeof a.createdAt === 'number' && isFinite(a.createdAt)) return a.createdAt;
+  var m = /(\d{12,13})/.exec(String((a && a.id) || ''));
+  return m ? +m[1] : 0;
+}
+
+/* 旧数据结构兼容：早期版本照片可能只存了一个字符串、缺 name/note 字段。
+   统一成 { id, name, photos:[{src,name,note}], createdAt }，照片一张都不丢。 */
+function normalizeAlbum(a){
+  a = a || {};
+  var out = {
+    id: String(a.id || ''),
+    name: String(a.name || '未命名相册'),
+    photos: [],
+    createdAt: albumCreatedAt(a)
+  };
+  var arr = Array.isArray(a.photos) ? a.photos : [];
+  for (var i = 0; i < arr.length; i++){
+    var p = arr[i];
+    if (!p) continue;
+    var src = (typeof p === 'string') ? p : p.src;
+    if (typeof src !== 'string' || !src) continue;
+    out.photos.push({
+      src: src,
+      name: String((p && p.name) || '照片'),
+      note: String((p && p.note) || '')
+    });
+  }
+  return out;
+}
+
+function openGalleryDB(){
+  if (GALLERY_DB) return Promise.resolve(GALLERY_DB);
+  if (dbOpening) return dbOpening;
+  if (!window.indexedDB) return Promise.resolve(null);
+  var p = new Promise(function(resolve){
+    var req;
+    try{ req = indexedDB.open(DB_NAME, DB_VER); }
+    catch(err){ resolve(null); return; }
+    req.onupgradeneeded = function(e){
+      var db = e.target.result;
+      try{
+        if (!db.objectStoreNames.contains(DB_STORE)) db.createObjectStore(DB_STORE, { keyPath:'id' });
+        if (!db.objectStoreNames.contains(DB_BACKUP)) db.createObjectStore(DB_BACKUP, { keyPath:'key' });
+      }catch(err){}
+    };
+    req.onblocked = function(){
+      /* 其它标签页还开着旧版本连接：升级被挡住。此时不能写，否则会和旧版本互相覆盖 */
+      dbBlocked = true;
+      showToast('其它标签页仍占用本地数据库，升级未完成。请关闭其它标签页后刷新（本次不会写入任何数据）。', 6000);
+      resolve(null);
+    };
+    req.onsuccess = function(e){
+      var db = e.target.result;
+      dbBlocked = false;
+      GALLERY_DB = db;
+      db.onversionchange = function(){
+        try{ db.close(); }catch(err){}
+        GALLERY_DB = null;
+        showToast('本地数据库已在其它标签页升级，请刷新本页后再操作。', 6000);
+      };
+      db.onclose = function(){ GALLERY_DB = null; };
+      resolve(db);
+    };
+    req.onerror = function(){ resolve(null); };
+  });
+  dbOpening = p;
+  p.then(function(){ if (dbOpening === p) dbOpening = null; },
+         function(){ if (dbOpening === p) dbOpening = null; });
+  return p;
+}
+
+/* —— 读：返回全部记录。null 表示"数据库不可用"，与"读到 0 条"严格区分 —— */
+function dbReadAll(){
+  return openGalleryDB().then(function(db){
+    if (!db) return null;
+    return new Promise(function(resolve, reject){
+      var tx, req, txErr = null;
+      try{ tx = db.transaction(DB_STORE, 'readonly'); req = tx.objectStore(DB_STORE).getAll(); }
+      catch(err){ reject(err); return; }
+      req.onsuccess = function(){ resolve(req.result || []); };
+      req.onerror = function(){ txErr = req.error; };
+      tx.onerror = function(){ txErr = txErr || tx.error; };
+      tx.onabort = function(){ reject(txErr || tx.error || new Error('读取事务被中止')); };
+    });
   });
 }
-function persistAllAlbums(){
-  openGalleryDB(function(db){
-    if (!db) return;
-    try{
-      var st = db.transaction('albums','readwrite').objectStore('albums');
-      for (var i=0;i<ALBUMS.length;i++) st.put(JSON.parse(JSON.stringify(ALBUMS[i])));
-    }catch(err){}
+
+/* —— 写：一个事务里多写多删，oncomplete 才算成功；配额不足 / 中止都会 reject —— */
+function dbWrite(puts, deletes){
+  if (storageBlocked) return Promise.reject(storageBlocked);
+  return openGalleryDB().then(function(db){
+    if (!db){
+      var e = new Error('本地数据库不可用');
+      e.name = 'StorageUnavailableError';
+      throw e;
+    }
+    return new Promise(function(resolve, reject){
+      var tx, txErr = null;
+      try{ tx = db.transaction(DB_STORE, 'readwrite'); }
+      catch(err){ reject(err); return; }
+      tx.oncomplete = function(){ resolve(true); };
+      tx.onerror = function(){ txErr = txErr || tx.error; };
+      tx.onabort = function(){ reject(txErr || tx.error || new Error('写入事务被中止')); };
+      try{
+        var st = tx.objectStore(DB_STORE);
+        (puts || []).forEach(function(a){ if (a && a.id) st.put(a); });
+        (deletes || []).forEach(function(id){ if (id) st.delete(String(id)); });
+      }catch(err){ try{ tx.abort(); }catch(e2){} reject(err); }
+    });
+  });
+}
+
+/* —— 还原点：覆盖/删除前把当前全部记录快照进 backups store；返回 false 表示没建成 —— */
+function dbSnapshot(reason){
+  if (storageBlocked) return Promise.resolve(false);
+  return openGalleryDB().then(function(db){
+    if (!db) return false;
+    return new Promise(function(resolve){
+      var tx, settled = false;
+      function fin(v){ if (!settled){ settled = true; resolve(v); } }
+      try{ tx = db.transaction([DB_STORE, DB_BACKUP], 'readwrite'); }
+      catch(err){ fin(false); return; }
+      tx.oncomplete = function(){ fin(true); };
+      tx.onabort = function(){ fin(false); };
+      tx.onerror = function(){};
+      try{
+        var main = tx.objectStore(DB_STORE), bk = tx.objectStore(DB_BACKUP);
+        var all = main.getAll();
+        all.onsuccess = function(){
+          try{
+            bk.put({ key: 'snap-' + Date.now(), at: Date.now(), reason: String(reason || 'manual'), albums: all.result || [] });
+            /* 只保留最近 3 个还原点，避免备份把本就紧张的配额吃光 */
+            var keysReq = bk.getAllKeys();
+            keysReq.onsuccess = function(){
+              var keys = (keysReq.result || []).slice().sort();
+              while (keys.length > 3){ try{ bk.delete(keys.shift()); }catch(e){} }
+            };
+          }catch(err){}
+        };
+      }catch(err){ try{ tx.abort(); }catch(e){} fin(false); }
+    });
+  }).catch(function(){ return false; });
+}
+
+/* 还原点查看 / 恢复（浏览器控制台里用：__galleryBackups() / __galleryRestore(key)） */
+function listSnapshots(){
+  return openGalleryDB().then(function(db){
+    if (!db) return [];
+    return new Promise(function(resolve){
+      var tx, req;
+      try{ tx = db.transaction(DB_BACKUP, 'readonly'); req = tx.objectStore(DB_BACKUP).getAll(); }
+      catch(err){ resolve([]); return; }
+      req.onsuccess = function(){
+        var out = (req.result || []).map(function(s){
+          var albums = s.albums || [];
+          return {
+            key: s.key,
+            at: new Date(s.at).toLocaleString(),
+            reason: s.reason,
+            albums: albums.length,
+            photos: albums.reduce(function(n, a){ return n + ((a.photos || []).length); }, 0)
+          };
+        });
+        out.sort(function(x, y){ return String(y.key).localeCompare(String(x.key)); });
+        resolve(out);
+      };
+      req.onerror = function(){ resolve([]); };
+    });
+  });
+}
+function restoreSnapshot(key){
+  return openGalleryDB().then(function(db){
+    if (!db) return false;
+    return new Promise(function(resolve){
+      var tx;
+      try{ tx = db.transaction(DB_BACKUP, 'readonly'); }
+      catch(err){ resolve(false); return; }
+      var g = tx.objectStore(DB_BACKUP).get(String(key));
+      g.onsuccess = function(){
+        var snap = g.result;
+        if (!snap || !Array.isArray(snap.albums)){ resolve(false); return; }
+        dbSnapshot('before-restore').then(function(){
+          var current = ALBUMS.filter(function(a){ return !isSapphireId(a.id); })
+                             .map(function(a){ return String(a.id); });
+          dbWrite(snap.albums, current).then(function(){
+            resolve(true);
+            /* 恢复完自动刷新，让界面重新从库里读一遍 */
+            setTimeout(function(){ try{ location.reload(); }catch(e){} }, 300);
+          }, function(){ resolve(false); });
+        });
+      };
+      g.onerror = function(){ resolve(false); };
+    });
+  });
+}
+window.__galleryBackups = listSnapshots;
+window.__galleryRestore = restoreSnapshot;
+
+/* —— 多标签页：任何一边成功写入后通知另一边，避免两边各存一份、互相覆盖 —— */
+try{
+  if (window.BroadcastChannel) peerChannel = new BroadcastChannel('sapphire-gallery-sync');
+}catch(err){ peerChannel = null; }
+function notifyPeers(){
+  try{ if (peerChannel) peerChannel.postMessage({ type:'albums-updated', tab: TAB_ID, at: Date.now() }); }catch(err){}
+}
+if (peerChannel){
+  peerChannel.onmessage = function(ev){
+    var d = ev && ev.data;
+    if (!d || d.type !== 'albums-updated' || d.tab === TAB_ID) return;
+    if (Date.now() - peerWarnAt < 20000) return;
+    peerWarnAt = Date.now();
+    showToast('其它标签页刚改过相册数据。本页继续保存会覆盖那边的改动，建议先刷新同步。', 6000);
+  };
+}
+
+/* —— 错误文案：说清楚"没保存成功"以及现在该怎么办 —— */
+function storageErrorText(err){
+  var name = (err && err.name) || '';
+  var msg = String((err && err.message) || '');
+  if (name === 'QuotaExceededError' || /quota/i.test(msg)){
+    return '本地存储空间已满，保存失败。照片仍在本页，请先点「备份」导出；现在刷新会丢失未保存的改动。';
+  }
+  if (name === 'StorageUnavailableError'){
+    return '浏览器本地存储不可用（可能在隐私/无痕模式），无法保存。请换普通窗口打开，或先「备份」导出。';
+  }
+  if (name === 'ReadonlyProtectionError'){
+    return '已启用只读保护：启动时读取本地相册失败，为避免覆盖原有照片，本次改动没有写入。请刷新页面后重试。';
+  }
+  return '保存失败' + (name ? '（' + name + '）' : '') + '。请先点「备份」导出，刷新后再试。';
+}
+function warnStorage(err){
+  showToast(storageErrorText(err), 6000);
+  try{ console.warn('[sapphire-gallery] 存储操作失败：', err); }catch(e){}
+}
+
+/* 保存单个相册并按需提示：只有事务真正提交成功才会弹"已保存" */
+function saveAlbumAt(ai, okText){
+  var al = ALBUMS[ai];
+  if (!al || !al.id) return Promise.resolve(false);
+  var snap = cloneData(al);
+  return dbWrite(snap ? [snap] : [], null).then(function(){
+    notifyPeers();
+    if (okText) showToast(okText);
+    return true;
+  }, function(err){
+    warnStorage(err);
+    return false;
+  });
+}
+
+/* 确认框的 Promise 版本：用户点"取消"也要 resolve(false)，避免回调永远不回 */
+function askConfirmAsync(msg){
+  return new Promise(function(resolve){
+    askConfirm(msg, function(){ resolve(true); }, function(){ resolve(false); });
   });
 }
 
 /* 首次打开默认相册：主环为 24 个空相册（与 Sapphire 相册集无关） */
 function defaultUserAlbums(){
-  var out = [];
+  var out = [], now = Date.now();
   for (var i = 0; i < 24; i++){
-    out.push({ id: 'a-' + Date.now() + '-' + i, name: '相册 ' + (i + 1), photos: [] });
+    /* id 用 uid()：两个标签页同时首次打开也不会生成同样的 id 互相覆盖 */
+    out.push({ id: uid('a'), name: '相册 ' + (i + 1), photos: [], createdAt: now + i });
   }
   return out;
 }
@@ -1107,14 +1383,18 @@ function preloadCovers(done){
   }
 }
 
-/* 上传：向当前相册添加多张照片 */
+/* 上传：向当前相册添加多张照片；返回 Promise，只有真正写进本地库才算保存成功 */
 function addPhotosToAlbum(ai, urls){
-  var al = ALBUMS[ai]; if (!al || !urls.length) return;
+  var al = ALBUMS[ai];
+  if (!al || !urls.length) return Promise.resolve(false);
   var insertAt = al.photos.length;
   for (var i=0;i<urls.length;i++){ al.photos.push({ src: urls[i], name: ('照片 ' + (al.photos.length + 1)) }); }
-  persistAlbum(ai);
-  refreshAlbumCover(ai, function(){ rebuildRing(); });
-  if (lb && lb.classList.contains('open') && curAlbum === ai) showAlbumPhoto(ai, insertAt);
+  return saveAlbumAt(ai).then(function(ok){
+    /* 即使写库失败，照片仍在内存里，所以照常刷新封面与灯箱，让用户能先「备份」导出 */
+    refreshAlbumCover(ai, function(){ rebuildRing(); });
+    if (lb && lb.classList.contains('open') && curAlbum === ai) showAlbumPhoto(ai, insertAt);
+    return ok;
+  });
 }
 
 if (uploadFile){
@@ -1129,12 +1409,16 @@ if (uploadFile){
     if (!jobs){ uploadFile.value = ''; return; }
     function finish(){
       for (var i=0;i<results.length;i++){ if (results[i]) urls.push(results[i]); }
-      if (urls.length) addPhotosToAlbum(ai, urls);
-      var msg = [];
-      if (urls.length) msg.push('已存入本相册 ' + urls.length + ' 张');
-      if (rejected)    msg.push(rejected + ' 张超大或非图片已跳过');
-      if (!urls.length && !rejected) msg.push('未选择有效图片');
-      if (msg.length) showToast(msg.join(' · ') + '，已保存到本地');
+      var extra = rejected ? (' · ' + rejected + ' 张超大或非图片已跳过') : '';
+      if (!urls.length){
+        showToast(rejected ? (rejected + ' 张超大或非图片已跳过') : '未选择有效图片');
+        uploadFile.value = '';
+        return;
+      }
+      addPhotosToAlbum(ai, urls).then(function(ok){
+        /* 只有本地库确认写入成功才说"已保存"；失败时 warnStorage 已弹出具体原因，不再覆盖 */
+        if (ok) showToast('已存入本相册 ' + urls.length + ' 张' + extra);
+      });
       uploadFile.value = '';
     }
     files.forEach(function(f, k){
@@ -1170,50 +1454,69 @@ if (uploadFile){
 }
 
 /* —— 删除：只删当前照片 / 删除整个相册（含照片），均同步写回本地库并重建照片环 —— */
-function removeFromDB(id){
-  openGalleryDB(function(db){ if (!db) return; try{ db.transaction('albums','readwrite').objectStore('albums').delete(id); }catch(err){} });
-}
-function askConfirm(msg, onYes){
+function askConfirm(msg, onYes, onNo){
   var ov=document.getElementById('cfm-overlay');
-  if(!ov){ if(window.confirm(msg)){ if(onYes) onYes(); } return; }
+  if(!ov){ if(window.confirm(msg)){ if(onYes) onYes(); } else { if(onNo) onNo(); } return; }
   var tx=document.getElementById('cfm-text');
   var yes=document.getElementById('cfm-yes'), no=document.getElementById('cfm-no');
   tx.textContent=msg;
   ov.style.display='flex';
-  function done(r){ ov.style.display='none'; yes.onclick=null; no.onclick=null; ov.onclick=null; if(r && onYes) onYes(); }
+  function done(r){ ov.style.display='none'; yes.onclick=null; no.onclick=null; ov.onclick=null; if(r){ if(onYes) onYes(); } else { if(onNo) onNo(); } }
   yes.onclick=function(e){ e.stopPropagation(); done(true); };
   no.onclick=function(e){ e.stopPropagation(); done(false); };
   ov.onclick=function(){ done(false); };
 }
 function delCurrentPhoto(){
   if (curAlbum < 0 || !ALBUMS[curAlbum]) return;
-  var al = ALBUMS[curAlbum];
+  var ai = curAlbum, pi = curPhoto;
+  var al = ALBUMS[ai];
   if (!al.photos || !al.photos.length){ showToast('这个相册已经是空的'); return; }
-  var nm = al.photos[curPhoto] ? (al.photos[curPhoto].name || ('照片 '+(curPhoto+1))) : '';
+  var alId = al.id;
+  var nm = al.photos[pi] ? (al.photos[pi].name || ('照片 '+(pi+1))) : '';
   askConfirm('确定删除这张照片「' + nm + '」吗？（相册保留）', function(){
-    al.photos.splice(curPhoto, 1);
-    persistAlbum(curAlbum);
-    refreshAlbumCover(curAlbum, function(){ rebuildRing(); });
-    showAlbumPhoto(curAlbum, curPhoto);
-    showToast('已删除照片，已保存到本地');
+    var removed = al.photos.splice(pi, 1)[0];
+    var snap = cloneData(al);
+    dbWrite(snap ? [snap] : [], null).then(function(){
+      notifyPeers();
+      refreshAlbumCover(ai, function(){ rebuildRing(); });
+      if (ALBUMS[ai] && ALBUMS[ai].id === alId) showAlbumPhoto(ai, pi);
+      showToast('已删除照片，已保存到本地');
+    }, function(err){
+      al.photos.splice(pi, 0, removed);   /* 写库失败就把照片放回原位，界面与本地不至于对不上 */
+      warnStorage(err);
+    });
   });
 }
 function delCurrentAlbum(){
   if (curAlbum < 0 || !ALBUMS[curAlbum]) return;
-  var al = ALBUMS[curAlbum];
-  var nm = al.name || ('相册 ' + (curAlbum+1));
+  var ai = curAlbum;
+  var al = ALBUMS[ai];
+  var nm = al.name || ('相册 ' + (ai+1));
   var pc = al.photos ? al.photos.length : 0;
   askConfirm('确定删除相册「' + nm + '」及其全部 ' + pc + ' 张照片吗？', function(){
-    var removedId = al.id;
-    var removedAt = curAlbum;
-    ALBUMS.splice(curAlbum, 1);
-    albumCovers.splice(removedAt, 1);          /* 封面数组同步删除，避免其余相册封面错位 */
-    removeFromDB(removedId);
-    if (!ALBUMS.length){ ALBUMS.push({ id:'a-empty-'+Date.now(), name:'相册 1', photos:[] }); persistAlbum(0); }
-    curAlbum = -1; curPhoto = 0;
-    closeLightbox();
-    preloadCovers();                           /* 重建封面与照片环 */
-    showToast('已删除相册，照片环已更新');
+    /* 先备份好现场，写库失败就整体回滚，绝不出现"界面上删了、库里还在"或反过来的错位 */
+    var removedAlbum = ALBUMS.splice(ai, 1)[0];
+    var removedCover = albumCovers.splice(ai, 1)[0];
+    var placeholder = null;
+    if (!ALBUMS.length){
+      placeholder = { id: uid('a'), name:'相册 1', photos:[], createdAt: Date.now() };
+      ALBUMS.push(placeholder);
+    }
+    dbWrite(placeholder ? [placeholder] : [], [removedAlbum.id]).then(function(){
+      notifyPeers();
+      curAlbum = -1; curPhoto = 0;
+      closeLightbox();
+      preloadCovers();                           /* 重建封面与照片环 */
+      showToast('已删除相册，照片环已更新');
+    }, function(err){
+      if (placeholder){
+        var ix = ALBUMS.indexOf(placeholder);
+        if (ix >= 0) ALBUMS.splice(ix, 1);
+      }
+      ALBUMS.splice(ai, 0, removedAlbum);
+      albumCovers.splice(ai, 0, removedCover);
+      warnStorage(err);
+    });
   });
 }
 var delPhotoBtn = document.getElementById('del-photo');
@@ -1224,49 +1527,58 @@ if (delAlbumBtn) delAlbumBtn.addEventListener('click', function(e){ e.stopPropag
 /* 新建相册 */
 if (newAlbumBtn){
   newAlbumBtn.addEventListener('click', function(){
-    var al = { id: 'a-' + Date.now(), name: '新相册 ' + (ALBUMS.length + 1), photos: [] };
+    /* id 用 crypto.randomUUID：连点两下也不会撞号，不会把上一个相册覆盖掉 */
+    var al = { id: uid('a'), name: '新相册 ' + (ALBUMS.length + 1), photos: [], createdAt: Date.now() };
     ALBUMS.push(al);
-    persistAlbum(ALBUMS.length - 1);
+    var ai = ALBUMS.length - 1;
     RING.n = ALBUMS.length;
     RING.tile = Math.round(346 * Math.min(1, 13 / Math.max(RING.n, 1)));
     TEX = buildTextures(); render(tBg, 0);
-    openAlbum(ALBUMS.length - 1);
-    showToast('已新建相册，可点右下角上传照片存入');
+    openAlbum(ai);
+    saveAlbumAt(ai, '已新建相册，可点右下角上传照片存入');
   });
 }
 
-/* —— 初始化：清空全部本地数据，恢复到 12 个空相册的初始状态 —— */
+/* —— 初始化：清空个人相册里的照片和感想（相册名称保留）——
+   不再 clear() 整个库：先写还原点，再只覆盖个人相册记录；
+   Sapphire 相册的改名/感想留在库里原样不动（旧实现会被 clear 一起抹掉）。 */
 var resetBtn = document.getElementById('reset-site');
+function resetUiState(){
+  /* 复位交互与视角状态：清除可能残留的拖动/阻尼变量 */
+  dragging = false; downTime = 0; downHit = -1;
+  spinVel = 0; axisVel = 0;
+  mouseX = null; hasMouse = false; hoverIdx = -1;
+  targetAxis = 25.5; smoothAxis = 25.5; targetSpin = smoothSpin;
+  setAxis(25.5);
+  targetZoom = 1; smoothZoom = 1;
+  sapphireRevealed = false;
+  if (sapphireBtn) sapphireBtn.innerHTML = '<span class="ic">&#10022;</span>查看 Sapphire 相册';
+  albumCovers = [];
+  curAlbum = -1; curPhoto = 0;
+  if (lb.classList.contains('open')) closeLightbox();
+  preloadCovers(function(){ rebuildRing(); });
+}
 if (resetBtn){
   resetBtn.addEventListener('click', function(){
-    askConfirm('确定初始化吗？\n将清空全部相册中的照片和感想（相册本身保留，此操作不可撤销）。', function(){
-      openGalleryDB(function(db){
-        function applyReset(){
-          /* 清空照片与感想，但保留相册数量和名称 */
-          ALBUMS.forEach(function(a){ if (isSapphireId(a.id)) return; a.photos = []; });   /* Sapphire 相册集不受初始化影响 */
-          /* 复位交互与视角状态：清除可能残留的拖动/阻尼变量 */
-          dragging = false; downTime = 0; downHit = -1;
-          spinVel = 0; axisVel = 0;
-          mouseX = null; hasMouse = false; hoverIdx = -1;
-          targetAxis = 25.5; smoothAxis = 25.5; targetSpin = smoothSpin;
-          setAxis(25.5);
-          targetZoom = 1; smoothZoom = 1;
-          sapphireRevealed = false;
-          if (sapphireBtn) sapphireBtn.innerHTML = '<span class="ic">&#10022;</span>查看 Sapphire 相册';
-          persistAllAlbums();
-          albumCovers = [];
-          curAlbum = -1; curPhoto = 0;
-          if (lb.classList.contains('open')) closeLightbox();
-          preloadCovers(function(){ rebuildRing(); });
-          showToast('已初始化：相册照片已清空（Sapphire 相册不受影响）');
-        }
-        if (!db){ applyReset(); return; }
-        try{
-          var st = db.transaction('albums','readwrite').objectStore('albums');
-          var clr = st.clear();
-          clr.onsuccess = applyReset;
-          clr.onerror = applyReset;
-        }catch(err){ applyReset(); }
+    askConfirm('确定初始化吗？\n将清空全部个人相册中的照片和感想（相册名称保留，Sapphire 相册不受影响）。\n清空前会先保存一个还原点。', function(){
+      var targets = ALBUMS.filter(function(a){ return !isSapphireId(a.id); });
+      var cleared = targets.map(function(a){ var c = cloneData(a) || a; c.photos = []; return c; });
+      var hadSnapshot = false;
+      dbSnapshot('before-reset').then(function(ok){
+        hadSnapshot = !!ok;
+        if (ok) return true;
+        return askConfirmAsync('本地空间不足，无法创建还原点。\n建议先点「备份」导出文件再初始化。\n仍要继续清空吗？');
+      }).then(function(go){
+        if (!go){ showToast('已取消，未做任何修改'); return; }
+        dbWrite(cleared, null).then(function(){
+          notifyPeers();
+          targets.forEach(function(a){ a.photos = []; });   /* 库写成功后才改内存 */
+          resetUiState();
+          showToast(hadSnapshot ? '已初始化：照片与感想已清空（还原点已保存）'
+                                : '已初始化：照片与感想已清空', 4000);
+        }, function(err){
+          warnStorage(err);          /* 清空没写成功：界面和本地都保持原样 */
+        });
       });
     });
   });
@@ -1328,90 +1640,195 @@ if (importFile){
     var f = e.target.files && e.target.files[0];
     importFile.value = '';
     if (!f) return;
+    if (sapphireRevealed){ showToast('请先点「返回我的相册」再导入备份'); return; }
     var reader = new FileReader();
     reader.onload = function(ev){
-      try{
-        var data = JSON.parse(ev.target.result);
-        if (!data || !Array.isArray(data.albums) || !data.albums.length){ showToast('备份文件无效'); return; }
-        askConfirm('导入备份将覆盖当前全部 ' + ALBUMS.filter(function(a){return !isSapphireId(a.id);}).length + ' 个个人相册，确定继续吗？', function(){
-          var imported = data.albums.map(function(a, i){
-            return { id: 'a-imp-' + Date.now() + '-' + i, name: (a.name || ('相册 ' + (i+1))).slice(0, 30),
-                     photos: (a.photos || []).filter(function(p){ return p && typeof p.src === 'string'; })
-                       .map(function(p){ return { src: p.src, name: p.name || '照片', note: p.note || '' }; }) };
+      var data;
+      try{ data = JSON.parse(ev.target.result); }
+      catch(err){ showToast('备份文件解析失败'); return; }
+      if (!data || !Array.isArray(data.albums) || !data.albums.length){ showToast('备份文件无效'); return; }
+      var now = Date.now();
+      var imported = data.albums.map(function(a, i){
+        var alb = normalizeAlbum(a);
+        alb.id = uid('a-imp');
+        alb.createdAt = now + i;
+        alb.name = String(alb.name || ('相册 ' + (i + 1))).slice(0, 30);
+        return alb;
+      });
+      var photosTotal = imported.reduce(function(n, a){ return n + a.photos.length; }, 0);
+      var currentCount = ALBUMS.filter(function(a){ return !isSapphireId(a.id); }).length;
+      askConfirm('导入备份将覆盖当前全部 ' + currentCount + ' 个个人相册（备份含 ' + imported.length + ' 个相册 / ' + photosTotal + ' 张照片），确定继续吗？\n导入前会先保存一个还原点。', function(){
+        var staleIds = ALBUMS.filter(function(a){ return !isSapphireId(a.id); })
+                             .map(function(a){ return a.id; });
+        var hadSnapshot = false;
+        dbSnapshot('before-import').then(function(ok){
+          hadSnapshot = !!ok;
+          if (ok) return true;
+          return askConfirmAsync('本地空间不足，无法创建还原点。\n仍要继续导入（将替换现有相册）吗？');
+        }).then(function(go){
+          if (!go){ showToast('已取消导入，未做任何修改'); return; }
+          /* 一个事务里"写新 + 删旧"：要么全成、要么全不动，不会导到一半库变空 */
+          dbWrite(imported, staleIds).then(function(){
+            notifyPeers();
+            ALBUMS = imported;
+            USER_ALBUMS = ALBUMS;
+            curAlbum = -1; curPhoto = 0;
+            if (lb.classList.contains('open')) closeLightbox();
+            preloadCovers();
+            showToast('导入完成：' + imported.length + ' 个相册，' + photosTotal + ' 张照片'
+                      + (hadSnapshot ? '（导入前的数据已存为还原点）' : ''), 4000);
+          }, function(err){
+            warnStorage(err);     /* 没写成功：当前相册原样保留，不会被清空 */
           });
-          /* 覆盖：清掉旧的个人相册记录 */
-          ALBUMS.forEach(function(a){ if (!isSapphireId(a.id)) removeFromDB(a.id); });
-          ALBUMS = imported;
-          persistAllAlbums();
-          curAlbum = -1; curPhoto = 0;
-          closeLightbox();
-          preloadCovers();
-          showToast('导入完成：' + imported.length + ' 个相册，' + imported.reduce(function(n,a){return n+a.photos.length;},0) + ' 张照片');
         });
-      }catch(err){ showToast('备份文件解析失败'); }
+      });
     };
     reader.readAsText(f);
   });
 }
 
-/* 启动：从本地库恢复相册（首次写入默认相册），再预加载封面 */
-openGalleryDB(function(db){
-  if (!db){ SAPPHIRE = sapphireAlbums(); ALBUMS = defaultUserAlbums(); USER_ALBUMS = ALBUMS; preloadCovers(); return; }
-  try{
-    var getAll = db.transaction('albums','readonly').objectStore('albums').getAll();
-    getAll.onsuccess = function(){
-      var recs = getAll.result || [];
-      /* —— Sapphire 相册集：以代码定义为准，与本地记录合并（保留自定义名字/感想），独立于主环 —— */
-      var legacy = null, have = {}, userRecs = [];
-      for (var k = 0; k < recs.length; k++){
-        var a = recs[k], aid = String(a.id);
-        if (aid === 'default-sapphire'){ legacy = a; removeFromDB(aid); continue; }
-        if (isSapphireId(aid)){ have[aid] = a; continue; }
-        userRecs.push(a);
+/* ================================================================== *
+ * 启动：从本地库恢复相册
+ * 关键区别（旧实现的丢数据隐患）：
+ *   - 只有"读取成功 + 确实没有任何用户相册"才写入 24 个默认空相册；
+ *   - 读取失败时进入只读保护，绝不拿空数据把旧照片覆盖掉；
+ *   - 旧结构（照片只存字符串 / 缺字段 / 早期 default-sapphire 单相册）
+ *     先规范化并回写，回写前先留还原点，删除旧记录一定排在新记录写成功之后。
+ * ================================================================== */
+function albumSignature(a){
+  if (!a) return '';
+  return String(a.name || '') + '|' + (a.photos || []).map(function(p){
+    return (p && p.src) + '~' + ((p && p.name) || '') + '~' + ((p && p.note) || '');
+  }).join('|');
+}
+
+function bootMemoryOnly(reason){
+  SAPPHIRE = sapphireAlbums();
+  ALBUMS = defaultUserAlbums();
+  USER_ALBUMS = ALBUMS;
+  preloadCovers();
+  showToast(reason, 6000);
+}
+
+function enterReadonlyProtection(err){
+  storageBlocked = new Error('启动时读取本地相册失败');
+  storageBlocked.name = 'ReadonlyProtectionError';
+  storageBlocked.detail = err;
+  SAPPHIRE = sapphireAlbums();
+  ALBUMS = defaultUserAlbums();
+  USER_ALBUMS = ALBUMS;
+  preloadCovers();
+  var tipEl = document.getElementById('tip');
+  if (tipEl){
+    tipEl.classList.remove('hide');
+    tipEl.textContent = '⚠ 读取本地相册失败，已进入只读保护：本次不会写入任何数据，原有照片仍保存在浏览器里。请刷新页面重试。';
+  }
+  showToast('读取本地相册失败，已启用只读保护（不会覆盖原有照片）。请刷新页面重试。', 8000);
+  try{ console.warn('[sapphire-gallery] 读取失败，已进入只读保护：', err); }catch(e){}
+}
+
+function bootFromRecords(recs){
+  var legacyIds = [], sapphireRecs = {}, userRecs = [], dirty = [];
+
+  for (var i = 0; i < recs.length; i++){
+    var raw = recs[i];
+    if (!raw || raw.id == null) continue;
+    var aid = String(raw.id);
+    if (!aid) continue;
+    if (aid === 'default-sapphire'){ legacyIds.push(aid); continue; }   /* 早期单相册结构，新记录写成功后再删 */
+    var rec = normalizeAlbum(raw);
+    rec.id = aid;
+    if (JSON.stringify(rec) !== JSON.stringify(raw)) dirty.push(rec);    /* 结构被升级过：稍后回写 */
+    if (isSapphireId(aid)) sapphireRecs[aid] = rec; else userRecs.push(rec);
+  }
+
+  /* —— Sapphire 相册集：以代码定义为准，只把用户改过的相册名/照片名/感想补回来 —— */
+  var sapphirePuts = [];
+  SAPPHIRE = sapphireAlbums().map(function(alb){
+    var old = sapphireRecs[alb.id];
+    if (old){
+      if (old.name && !/^Sapphire \d+$/.test(old.name)) alb.name = old.name;
+      var src = alb.photos[0];
+      var op = (old.photos || []).filter(function(pp){ return pp.src === src.src; })[0];
+      if (op){
+        src.note = op.note || '';
+        if (!/^Sapphire \d+$/.test(op.name || '')) src.name = op.name;
       }
-      SAPPHIRE = sapphireAlbums().map(function(alb){
-        var src = alb.photos[0];
-        var old = have[alb.id];
-        if (old){
-          var op = (old.photos || []).filter(function(pp){ return pp.src === src.src; })[0];
-          if (op){
-            src.note = op.note || '';
-            if (!/^Sapphire \d+$/.test(op.name || '')) src.name = op.name;
-          }
-        }
-        return alb;
-      });
-      /* Sapphire 记录写入本地库，下次加载可保留改名/感想 */
-      openGalleryDB(function(db2){
-        if (!db2) return;
-        try{
-          var st2 = db2.transaction('albums','readwrite').objectStore('albums');
-          SAPPHIRE.forEach(function(alb){ st2.put(JSON.parse(JSON.stringify(alb))); });
-        }catch(err){}
-      });
-      /* —— 主环相册：用户的 24 个空相册（首次）或已保存内容 —— */
-      if (!userRecs.length){
-        ALBUMS = defaultUserAlbums(); persistAllAlbums();
-      } else {
-        ALBUMS = userRecs;
-        /* 主环相册不足 24 个时自动补足（保留已有相册及其照片） */
-        var maxNo = 0, u;
-        for (u = 0; u < ALBUMS.length; u++){
-          var mm = /^相册 (\d+)$/.exec(ALBUMS[u].name || '');
-          if (mm) maxNo = Math.max(maxNo, +mm[1]);
-        }
-        while (ALBUMS.length < 24){
-          maxNo++;
-          ALBUMS.push({ id: 'a-' + Date.now() + '-' + u + '-' + maxNo, name: '相册 ' + maxNo, photos: [] });
-        }
-        persistAllAlbums();
+    }
+    if (!old || albumSignature(old) !== albumSignature(alb)) sapphirePuts.push(alb);
+    return alb;
+  });
+
+  /* —— 主环：用户的个人相册。按创建时间排序，老数据从 id 时间戳推出来 —— */
+  userRecs.sort(function(a, b){ return albumCreatedAt(a) - albumCreatedAt(b); });
+  ALBUMS = userRecs;
+
+  var created = [];
+  if (!ALBUMS.length){
+    /* 确认读到 0 条用户相册（不是读失败）才初始化默认 24 个空相册 */
+    ALBUMS = defaultUserAlbums();
+    created = ALBUMS.slice();
+  } else {
+    /* 不足 24 个时补足：编号接着已有最大值往后排，不动已有相册的名字和照片 */
+    var maxNo = 0, u;
+    for (u = 0; u < ALBUMS.length; u++){
+      var mm = /^相册 (\d+)$/.exec(ALBUMS[u].name || '');
+      if (mm) maxNo = Math.max(maxNo, +mm[1]);
+    }
+    var now = Date.now(), k = 0;
+    while (ALBUMS.length < 24){
+      maxNo++;
+      var add = { id: uid('a'), name: '相册 ' + maxNo, photos: [], createdAt: now + (k++) };
+      ALBUMS.push(add);
+      created.push(add);
+    }
+  }
+  USER_ALBUMS = ALBUMS;
+  preloadCovers();
+
+  /* —— 迁移回写：一次事务写完；失败也只是"下次再迁"，照片一张不少 —— */
+  var puts = dirty.concat(created).concat(sapphirePuts);
+  function commitMigration(deleteIds){
+    if (!puts.length && !deleteIds.length) return;
+    dbWrite(puts, deleteIds).then(function(){ notifyPeers(); }, function(err){
+      try{ console.warn('[sapphire-gallery] 迁移回写失败，原数据仍保留在本地库：', err); }catch(e){}
+    });
+  }
+  if (legacyIds.length){
+    /* 删旧记录之前先留还原点；还原点没建成就只写不删，绝不冒险丢数据 */
+    dbSnapshot('before-legacy-cleanup').then(function(ok){ commitMigration(ok ? legacyIds : []); });
+  } else {
+    commitMigration([]);
+  }
+}
+
+function bootGallery(attempt){
+  attempt = attempt || 0;
+  openGalleryDB().then(function(db){
+    if (!db){
+      /* 被其它标签页挡住时不要直接降级成"没有数据"，等对方关掉再读，避免用户以为照片丢了 */
+      if (dbBlocked && attempt < 15){
+        setTimeout(function(){ bootGallery(attempt + 1); }, 2000);
+        return;
       }
-      USER_ALBUMS = ALBUMS;
-      preloadCovers();
-    };
-    getAll.onerror = function(){ SAPPHIRE = sapphireAlbums(); ALBUMS = defaultUserAlbums(); USER_ALBUMS = ALBUMS; preloadCovers(); };
-  }catch(err){ SAPPHIRE = sapphireAlbums(); ALBUMS = defaultUserAlbums(); USER_ALBUMS = ALBUMS; preloadCovers(); }
-});
+      bootMemoryOnly('浏览器本地数据库不可用：照片只在本次会话有效，请及时点「备份」导出。');
+      return;
+    }
+    dbReadAll().then(function(recs){
+      if (recs === null){ bootMemoryOnly('浏览器本地数据库不可用：照片只在本次会话有效，请及时点「备份」导出。'); return; }
+      bootFromRecords(recs);
+    }).catch(function(err){
+      /* 读失败先重试一次（偶发的事务/连接错误很常见），再决定是否只读保护 */
+      setTimeout(function(){
+        dbReadAll().then(function(recs2){
+          if (recs2 === null){ bootMemoryOnly('浏览器本地数据库不可用：照片只在本次会话有效，请及时点「备份」导出。'); return; }
+          bootFromRecords(recs2);
+        }).catch(function(err2){ enterReadonlyProtection(err2); });
+      }, 600);
+    });
+  });
+}
+bootGallery(0);
 
 })();
 </script>
