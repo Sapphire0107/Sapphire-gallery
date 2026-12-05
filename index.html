@@ -1349,15 +1349,27 @@ function slideNext(){
   if (next === curAlbum && n){ showAlbumPhoto(curAlbum, 0); return; }   /* 只有这一个相册：循环播放 */
   showAlbumPhoto(next, 0);
 }
+var SLIDE_MS = 1000;   /* 幻灯片间隔（毫秒） */
 function toggleSlide(){
   if (slideOn){ stopSlide(); showToast('已暂停播放'); return; }
-  var startAi = (curAlbum >= 0 && ALBUMS[curAlbum] && ALBUMS[curAlbum].photos && ALBUMS[curAlbum].photos.length)
-    ? curAlbum : firstAlbumWithPhotos(0);
-  if (startAi < 0){ showToast('还没有照片可以播放'); return; }
+  var cur = (curAlbum >= 0) ? ALBUMS[curAlbum] : null;
+  var curN = (cur && cur.photos) ? cur.photos.length : 0;
+  var total = 0, albumsWithPhotos = 0;
+  for (var i = 0; i < ALBUMS.length; i++){
+    var n = (ALBUMS[i] && ALBUMS[i].photos) ? ALBUMS[i].photos.length : 0;
+    if (n){ albumsWithPhotos++; total += n; }
+  }
+  if (!total){ showToast('还没有照片可以播放'); return; }
+  if (total === 1){ showToast('只有一张照片，没有可以播放的内容'); return; }
+  var startAi = curN ? curAlbum : firstAlbumWithPhotos(0);
   if (startAi !== curAlbum) showAlbumPhoto(startAi, 0);
+  if (curN === 1 && albumsWithPhotos > 1){
+    showToast('这个相册只有一张照片，1 秒后自动接着播放下一个相册', 3000);
+  } else {
+    showToast('幻灯片播放中（每 1 秒一张），再点一次暂停', 3000);
+  }
   slideOn = true; setSlideUI();
-  showToast('幻灯片播放中（每 3 秒一张），再点一次暂停', 3000);
-  slideTimer = setInterval(slideNext, 3000);
+  slideTimer = setInterval(slideNext, SLIDE_MS);
 }
 var playBtn = document.getElementById('lb-play');
 if (playBtn) playBtn.addEventListener('click', function(e){ e.stopPropagation(); toggleSlide(); });
