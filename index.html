@@ -245,7 +245,6 @@
   #lb-upload{top:80px}
   #save-photo{top:134px}
   #del-photo{top:188px}
-  #lb-pin{position:fixed;left:26px;top:74px;width:46px;height:46px;font-size:20px}
   #lb-play{right:26px;top:242px;width:46px;height:46px;font-size:15px}
   #lb-share{right:26px;top:296px;width:46px;height:46px;font-size:18px}
   #lb-hint{bottom:74px}
@@ -255,7 +254,6 @@
     #del-photo{top:164px;right:14px}
     #lb-play{right:14px;top:214px;width:40px;height:40px}
     #lb-share{right:14px;top:260px;width:40px;height:40px}
-    #lb-pin{left:14px;top:64px;width:40px;height:40px;font-size:18px}
     #lb-hint{bottom:64px}
   }
 </style>
@@ -292,7 +290,6 @@
   <div id="del-photo" title="只删除当前这张照片，相册保留"><span class="ic">&minus;</span>删除照片</div>
   <div id="del-album" title="删除整个相册及其所有照片"><span class="ic">&minus;</span>删除相册</div>
   <div id="save-photo" title="把这张照片的原图保存到电脑"><span class="ic">&#8681;</span>保存原图</div>
-  <div class="lb-btn" id="lb-pin" title="置顶这个相册">&#9734;</div>
   <div class="lb-btn" id="lb-play" title="幻灯片播放">&#9654;</div>
   <div class="lb-btn" id="lb-share" title="生成分享卡片">&#10022;</div>
   <div id="lb-strip"></div>
@@ -1050,7 +1047,6 @@ function showAlbumPhoto(ai, pi){
   if (!al){ return; }
   if (lbAlbumName) lbAlbumName.textContent = al.name || ('相册 ' + (ai+1));
   var n = (al.photos ? al.photos.length : 0);
-  syncPinBtn();
   if (n === 0){
     lbPhotoToken++;
     lbImg.removeAttribute('src');
@@ -1126,37 +1122,13 @@ function syncStrip(ai, active){
   if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest', inline: 'center' });
 }
 
-/* —— 置顶：pinned 的相册排在环的最前面 —— */
+/* —— 相册顺序：按创建时间（老数据从 id 时间戳推断，保证刷新后不乱） —— */
 function albumOrderCompare(a, b){
-  var pa = (a && a.pinned) ? 1 : 0, pb = (b && b.pinned) ? 1 : 0;
-  if (pa !== pb) return pb - pa;
   return albumCreatedAt(a) - albumCreatedAt(b);
 }
 function indexOfAlbumId(id){
   for (var i = 0; i < ALBUMS.length; i++) if (ALBUMS[i] && ALBUMS[i].id === id) return i;
   return -1;
-}
-function syncPinBtn(){
-  var btn = document.getElementById('lb-pin');
-  if (!btn) return;
-  var al = curAlbum >= 0 ? ALBUMS[curAlbum] : null;
-  var on = !!(al && al.pinned);
-  btn.innerHTML = on ? '&#9733;' : '&#9734;';
-  btn.title = on ? '取消置顶这个相册' : '置顶这个相册';
-  btn.style.color = on ? '#ffd479' : '';
-}
-function togglePin(){
-  if (curAlbum < 0 || !ALBUMS[curAlbum]) return;
-  var al = ALBUMS[curAlbum], id = al.id;
-  al.pinned = !al.pinned;
-  ALBUMS.sort(albumOrderCompare);
-  var idx = indexOfAlbumId(id);
-  curAlbum = idx >= 0 ? idx : 0;
-  saveAlbumAt(curAlbum);
-  albumCovers = [];
-  preloadCovers(function(){ rebuildRing(); });
-  syncPinBtn();
-  showToast(al.pinned ? '已置顶，回到环上会排在最前' : '已取消置顶');
 }
 
 /* —— 保存当前照片的原图 —— */
@@ -1342,10 +1314,8 @@ document.addEventListener('keydown', function(e){
   if (e.key === 'Escape' && trashPanel && trashPanel.classList.contains('open')) closeTrash();
 });
 
-/* 灯箱：置顶 / 保存原图 */
-var pinBtn = document.getElementById('lb-pin');
+/* 灯箱：保存原图 */
 var savePhotoBtn = document.getElementById('save-photo');
-if (pinBtn) pinBtn.addEventListener('click', function(e){ e.stopPropagation(); togglePin(); });
 if (savePhotoBtn) savePhotoBtn.addEventListener('click', function(e){ e.stopPropagation(); saveCurrentPhoto(); });
 
 /* —— 幻灯片播放 —— */
@@ -1359,17 +1329,35 @@ function stopSlide(){
   if (slideTimer){ clearInterval(slideTimer); slideTimer = null; }
   if (slideOn){ slideOn = false; setSlideUI(); }
 }
+function firstAlbumWithPhotos(from){
+  for (var k = 0; k < ALBUMS.length; k++){
+    var i = ((from % ALBUMS.length) + k) % ALBUMS.length;
+    var a = ALBUMS[i];
+    if (a && a.photos && a.photos.length) return i;
+  }
+  return -1;
+}
+/* 下一张：本相册翻完就自动串到下一个有照片的相册，整个环放完再回到开头 */
+function slideNext(){
+  if (!lb.classList.contains('open')){ stopSlide(); return; }
+  if (curAlbum < 0){ stopSlide(); return; }
+  var al = ALBUMS[curAlbum];
+  var n = (al && al.photos) ? al.photos.length : 0;
+  if (n && curPhoto + 1 < n){ showAlbumPhoto(curAlbum, curPhoto + 1); return; }
+  var next = firstAlbumWithPhotos(curAlbum + 1);
+  if (next < 0){ stopSlide(); return; }
+  if (next === curAlbum && n){ showAlbumPhoto(curAlbum, 0); return; }   /* 只有这一个相册：循环播放 */
+  showAlbumPhoto(next, 0);
+}
 function toggleSlide(){
   if (slideOn){ stopSlide(); showToast('已暂停播放'); return; }
-  if (curAlbum < 0) return;
-  var al = ALBUMS[curAlbum];
-  if (!al || !al.photos || al.photos.length < 2){ showToast('这个相册至少要有 2 张照片才能播放'); return; }
+  var startAi = (curAlbum >= 0 && ALBUMS[curAlbum] && ALBUMS[curAlbum].photos && ALBUMS[curAlbum].photos.length)
+    ? curAlbum : firstAlbumWithPhotos(0);
+  if (startAi < 0){ showToast('还没有照片可以播放'); return; }
+  if (startAi !== curAlbum) showAlbumPhoto(startAi, 0);
   slideOn = true; setSlideUI();
-  showToast('幻灯片播放中，再点一次暂停', 3000);
-  slideTimer = setInterval(function(){
-    if (!lb.classList.contains('open')){ stopSlide(); return; }
-    showAlbumPhoto(curAlbum, curPhoto + 1);
-  }, 5000);
+  showToast('幻灯片播放中（每 3 秒一张），再点一次暂停', 3000);
+  slideTimer = setInterval(slideNext, 3000);
 }
 var playBtn = document.getElementById('lb-play');
 if (playBtn) playBtn.addEventListener('click', function(e){ e.stopPropagation(); toggleSlide(); });
