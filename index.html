@@ -30,11 +30,11 @@
 
   /* ============ 大图查看灯箱 (Lightbox) ============ */
   #lightbox{position:fixed;inset:0;z-index:100;display:none;
-            align-items:center;justify-content:center;flex-direction:column;
+            align-items:center;justify-content:center;flex-direction:column;padding-bottom:72px;
             background:rgba(0,0,0,0.92);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
   #lightbox.open{display:flex;animation:lbFade .25s ease}
   @keyframes lbFade{from{opacity:0}to{opacity:1}}
-  #lb-img{max-width:86vw;max-height:78vh;object-fit:contain;border-radius:6px;
+  #lb-img{max-width:86vw;max-height:66vh;object-fit:contain;border-radius:6px;
           cursor:grab;touch-action:none;will-change:transform;
           box-shadow:0 12px 48px rgba(0,0,0,0.6);user-select:none;display:block}
   #lb-cap{margin-top:20px;color:#dcdcdc;font:500 15px/1.4 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;
@@ -75,7 +75,7 @@
 
   /* ============ 灯箱内"上传照片"入口 + 轻提示 ============ */
   #upload-file{position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
-  #lb-upload{position:absolute;right:18px;bottom:18px;z-index:5;
+  #lb-upload,#save-photo{position:absolute;right:18px;bottom:18px;z-index:5;
     display:flex;align-items:center;gap:7px;cursor:pointer;
     color:#fff;background:rgba(255,255,255,0.12);
     border:1px solid rgba(255,255,255,0.28);border-radius:24px;
@@ -84,8 +84,8 @@
     letter-spacing:.05em;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
     box-shadow:0 3px 14px rgba(0,0,0,.35);
     transition:background .2s,transform .2s}
-  #lb-upload:hover{background:rgba(255,255,255,.26);transform:translateY(-2px)}
-  #lb-upload .ic{font-size:15px;line-height:1}
+  #lb-upload:hover,#save-photo:hover{background:rgba(255,255,255,.26);transform:translateY(-2px)}
+  #lb-upload .ic,#save-photo .ic{font-size:15px;line-height:1}
   #toast{position:fixed;left:50%;top:74px;transform:translateX(-50%);z-index:40;
     background:rgba(0,0,0,.72);color:#fff;padding:9px 20px;border-radius:22px;
     font:500 14px/1.45 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;letter-spacing:.05em;
@@ -151,6 +151,71 @@
   #cfm-btns span{cursor:pointer;padding:9px 20px;border-radius:22px;font:600 14px/1 "Microsoft YaHei","PingFang SC",sans-serif;user-select:none}
   #cfm-no{background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.22);color:#ddd}
   #cfm-yes{background:rgba(200,50,50,.85);border:1px solid rgba(255,120,120,.6);color:#fff}
+
+  /* ============ 搜索 ============ */
+  #search-btn{position:fixed;right:26px;top:22px;z-index:30;width:42px;height:42px;
+    display:flex;align-items:center;justify-content:center;cursor:pointer;color:#cfd8e6;
+    background:rgba(70,85,120,0.22);border:1px solid rgba(150,170,210,0.35);border-radius:50%;
+    backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);transition:background .2s,color .2s}
+  #search-btn:hover{background:rgba(100,120,170,.45);color:#fff}
+  @media (max-width:640px){#search-btn{right:14px;top:14px;width:38px;height:38px}}
+  #search-panel{position:fixed;inset:0;z-index:200;display:none;flex-direction:column;
+    align-items:center;padding-top:12vh;background:rgba(0,0,0,.78);
+    -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+  #search-panel.open{display:flex;animation:lbFade .2s ease}
+  #search-box{width:min(620px,90vw);display:flex;align-items:center;gap:10px;
+    background:rgba(20,22,30,.96);border:1px solid rgba(255,255,255,.18);border-radius:14px;
+    padding:12px 16px;box-shadow:0 12px 40px rgba(0,0,0,.6)}
+  #search-input{flex:1;background:transparent;border:0;outline:none;color:#fff;
+    font:500 16px/1.4 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;letter-spacing:.02em}
+  #search-input::placeholder{color:#7d8697}
+  #search-close{cursor:pointer;color:#9aa3b2;font:400 22px/1 Arial;padding:0 4px}
+  #search-close:hover{color:#fff}
+  #search-results{width:min(620px,90vw);margin-top:12px;max-height:62vh;overflow-y:auto;
+    display:flex;flex-direction:column;gap:4px}
+  .search-row{display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:10px;
+    cursor:pointer;transition:background .15s}
+  .search-row:hover{background:rgba(255,255,255,.09)}
+  .search-row img{width:40px;height:40px;object-fit:cover;border-radius:6px;flex:0 0 auto;background:#1a1c24}
+  .search-text{min-width:0;text-align:left}
+  .search-title{color:#eaeaea;font:500 14px/1.4 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .search-sub{color:#8b94a3;font:400 12px/1.4 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #search-empty{color:#8b94a3;text-align:center;padding:22px 0;
+    font:400 14px/1.6 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif}
+
+  /* ============ 灯箱底部胶片条 ============ */
+  /* 精简灯箱底部说明：只留一条操作提示，给胶片条让出空间 */
+  #lb-edit-hint,#lb-note-hint,#lb-hint{display:none}
+  #lb-note{margin-top:10px}
+  #lb-zoom-hint{margin-top:8px;color:#6f6f6f}
+  #lb-count{margin-top:4px}
+  #lb-strip{position:absolute;left:0;right:0;bottom:0;height:66px;display:none;align-items:center;
+    gap:6px;overflow-x:auto;overflow-y:hidden;padding:8px 24px;z-index:5;
+    background:linear-gradient(to top,rgba(0,0,0,.88),rgba(0,0,0,0));scrollbar-width:none}
+  #lb-strip::-webkit-scrollbar{display:none}
+  .lb-thumb{flex:0 0 auto;width:50px;height:50px;object-fit:cover;border-radius:7px;opacity:.5;
+    cursor:pointer;border:1px solid rgba(255,255,255,.12);
+    transition:opacity .2s,border-color .2s,transform .2s}
+  .lb-thumb:hover{opacity:.85}
+  .lb-thumb.on{opacity:1;border-color:rgba(255,255,255,.85);transform:translateY(-2px)}
+  @media (max-width:640px){#lb-strip{height:56px;padding:8px 14px}.lb-thumb{width:40px;height:40px}}
+
+  /* 灯箱右侧竖排操作按钮（让出底部给胶片条） */
+  #lb-upload,#save-photo,#del-photo{position:absolute;right:26px;z-index:6;bottom:auto}
+  #lb-upload{top:80px}
+  #save-photo{top:134px}
+  #del-photo{top:188px}
+  #lb-pin{position:fixed;left:26px;top:74px;width:46px;height:46px;font-size:20px}
+  #lb-hint{bottom:74px}
+  @media (max-width:640px){
+    #lb-upload{top:64px;right:14px}
+    #save-photo{top:114px;right:14px}
+    #del-photo{top:164px;right:14px}
+    #lb-pin{left:14px;top:64px;width:40px;height:40px;font-size:18px}
+    #lb-hint{bottom:64px}
+  }
 </style>
 </head>
 <body>
@@ -175,7 +240,7 @@
   <div id="lb-edit-hint">&#9998; 点击名字可直接修改这张照片 · 回车保存</div>
   <div id="lb-note" contenteditable="true" spellcheck="false" title="点击写下这张照片的感想"></div>
   <div id="lb-note-hint">&#9998; 点击可写下这张照片的感想 · 回车保存</div>
-  <div id="lb-zoom-hint">左右滑动切换相册 · 上下滑动切换照片 · 滚轮/双指缩放 · 双击复位</div>
+  <div id="lb-zoom-hint">&#8592; / &#8594; 切相册 · &#8593; / &#8595; 切照片 · 滚轮/双指缩放 · ESC 关闭</div>
   <div id="lb-count"></div>
   <div class="lb-btn" id="lb-prev">&#8249;</div>
   <div class="lb-btn" id="lb-next">&#8250;</div>
@@ -184,6 +249,23 @@
   <label id="lb-upload" for="upload-file" title="选择本地照片，存入当前相册（可多选）"><span class="ic">&#8682;</span>上传照片</label>
   <div id="del-photo" title="只删除当前这张照片，相册保留"><span class="ic">&minus;</span>删除照片</div>
   <div id="del-album" title="删除整个相册及其所有照片"><span class="ic">&minus;</span>删除相册</div>
+  <div id="save-photo" title="把这张照片的原图保存到电脑"><span class="ic">&#8681;</span>保存原图</div>
+  <div class="lb-btn" id="lb-pin" title="置顶这个相册">&#9734;</div>
+  <div id="lb-strip"></div>
+</div>
+
+<div id="search-btn" title="搜索相册 / 照片 / 感想（按 / 也可以打开）">
+  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+    <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/>
+    <line x1="16.5" y1="16.5" x2="21" y2="21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+  </svg>
+</div>
+<div id="search-panel">
+  <div id="search-box">
+    <input id="search-input" type="text" placeholder="搜索相册名、照片名或感想…" spellcheck="false" autocomplete="off">
+    <span id="search-close" title="关闭">&#215;</span>
+  </div>
+  <div id="search-results"></div>
 </div>
 
 <div id="cfm-overlay"><div id="cfm-box"><div id="cfm-text"></div><div id="cfm-btns"><span id="cfm-no">取消</span><span id="cfm-yes">确定删除</span></div></div></div>
@@ -906,12 +988,14 @@ function showAlbumPhoto(ai, pi){
   if (!al){ return; }
   if (lbAlbumName) lbAlbumName.textContent = al.name || ('相册 ' + (ai+1));
   var n = (al.photos ? al.photos.length : 0);
+  syncPinBtn();
   if (n === 0){
     lbPhotoToken++;
     lbImg.removeAttribute('src');
     lbCap.textContent = '这个相册还是空的';
     if (lbNote) lbNote.textContent = '';
-    lbCount.textContent = '点右下角「上传照片」往里存照片';
+    lbCount.textContent = '点右上角「上传照片」往里存照片';
+    syncStrip(ai, 0);
     return;
   }
   curPhoto = ((pi % n) + n) % n;
@@ -934,6 +1018,7 @@ function showAlbumPhoto(ai, pi){
   var num = ('0' + (curPhoto+1)).slice(-2);
   var total = ('0' + n).slice(-2);
   lbCount.textContent = '第 ' + num + ' 张 / 本相册共 ' + total + ' 张';
+  syncStrip(ai, curPhoto);
 }
 function openAlbum(ai){
   if (ai < 0 || ai >= ALBUMS.length) return;
@@ -946,8 +1031,181 @@ function openLightbox(ai){ openAlbum(ai); }   /* 兼容别名 */
 function closeLightbox(){
   lb.classList.remove('open');
   curAlbum = -1; curPhoto = 0;
+  var strip = document.getElementById('lb-strip');
+  if (strip){ strip.style.display = 'none'; strip.innerHTML = ''; strip.removeAttribute('data-album'); }
   window.__play();                /* 关闭后恢复动画 */
 }
+
+/* —— 胶片条：灯箱底部缩略图导航 —— */
+function syncStrip(ai, active){
+  var strip = document.getElementById('lb-strip');
+  if (!strip) return;
+  var al = ALBUMS[ai];
+  var photos = (al && al.photos) || [];
+  if (photos.length <= 1){ strip.style.display = 'none'; strip.innerHTML = ''; strip.removeAttribute('data-album'); return; }
+  if (strip.getAttribute('data-album') !== String(ai)){
+    strip.innerHTML = '';
+    strip.setAttribute('data-album', String(ai));
+    for (var i = 0; i < photos.length; i++){
+      var im = document.createElement('img');
+      im.className = 'lb-thumb';
+      im.src = photos[i].thumb || photos[i].src;
+      im.alt = photos[i].name || ('照片 ' + (i + 1));
+      im.loading = 'lazy';
+      im.addEventListener('click', (function(idx){ return function(){ showAlbumPhoto(ai, idx); }; })(i));
+      strip.appendChild(im);
+    }
+  }
+  strip.style.display = 'flex';
+  var kids = strip.children;
+  for (var k = 0; k < kids.length; k++) kids[k].classList.toggle('on', k === active);
+  var cur = kids[active];
+  if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest', inline: 'center' });
+}
+
+/* —— 置顶：pinned 的相册排在环的最前面 —— */
+function albumOrderCompare(a, b){
+  var pa = (a && a.pinned) ? 1 : 0, pb = (b && b.pinned) ? 1 : 0;
+  if (pa !== pb) return pb - pa;
+  return albumCreatedAt(a) - albumCreatedAt(b);
+}
+function indexOfAlbumId(id){
+  for (var i = 0; i < ALBUMS.length; i++) if (ALBUMS[i] && ALBUMS[i].id === id) return i;
+  return -1;
+}
+function syncPinBtn(){
+  var btn = document.getElementById('lb-pin');
+  if (!btn) return;
+  var al = curAlbum >= 0 ? ALBUMS[curAlbum] : null;
+  var on = !!(al && al.pinned);
+  btn.innerHTML = on ? '&#9733;' : '&#9734;';
+  btn.title = on ? '取消置顶这个相册' : '置顶这个相册';
+  btn.style.color = on ? '#ffd479' : '';
+}
+function togglePin(){
+  if (curAlbum < 0 || !ALBUMS[curAlbum]) return;
+  var al = ALBUMS[curAlbum], id = al.id;
+  al.pinned = !al.pinned;
+  ALBUMS.sort(albumOrderCompare);
+  var idx = indexOfAlbumId(id);
+  curAlbum = idx >= 0 ? idx : 0;
+  saveAlbumAt(curAlbum);
+  albumCovers = [];
+  preloadCovers(function(){ rebuildRing(); });
+  syncPinBtn();
+  showToast(al.pinned ? '已置顶，回到环上会排在最前' : '已取消置顶');
+}
+
+/* —— 保存当前照片的原图 —— */
+function saveCurrentPhoto(){
+  if (curAlbum < 0 || !ALBUMS[curAlbum]) return;
+  var al = ALBUMS[curAlbum];
+  var ph = al.photos && al.photos[curPhoto];
+  if (!ph || !ph.src){ showToast('这个位置没有照片'); return; }
+  var m = /^data:image\/(\w+)/.exec(ph.src);
+  var ext = m ? m[1].replace('jpeg', 'jpg') : ((/\.(\w{2,5})(\?|$)/.exec(ph.src) || [])[1] || 'jpg');
+  var a = document.createElement('a');
+  a.download = (ph.name || ('照片' + (curPhoto + 1))) + '.' + ext;
+  a.href = ph.src;
+  document.body.appendChild(a); a.click();
+  setTimeout(function(){ if (a.parentNode) a.parentNode.removeChild(a); }, 500);
+  showToast('已保存原图：' + a.download);
+}
+
+/* —— 搜索：相册名 / 照片名 / 感想 —— */
+var searchBtnEl = document.getElementById('search-btn');
+var searchPanel = document.getElementById('search-panel');
+var searchInput = document.getElementById('search-input');
+var searchResults = document.getElementById('search-results');
+var searchClose = document.getElementById('search-close');
+
+function openSearch(){
+  if (!searchPanel) return;
+  searchPanel.classList.add('open');
+  if (searchInput){
+    searchInput.value = '';
+    setTimeout(function(){ try{ searchInput.focus(); }catch(e){} }, 30);
+  }
+  if (searchResults) searchResults.innerHTML = '<div id="search-empty">输入关键词，可搜索相册名、照片名或感想</div>';
+}
+function closeSearch(){ if (searchPanel) searchPanel.classList.remove('open'); }
+function renderSearch(rows){
+  if (!searchResults) return;
+  searchResults.innerHTML = '';
+  if (!rows.length){ searchResults.innerHTML = '<div id="search-empty">没有找到匹配的相册、照片或感想</div>'; return; }
+  rows.forEach(function(r){
+    var row = document.createElement('div'); row.className = 'search-row';
+    var img = document.createElement('img'); img.src = r.thumb || ''; img.alt = '';
+    var box = document.createElement('div'); box.className = 'search-text';
+    var t = document.createElement('div'); t.className = 'search-title'; t.textContent = r.title;
+    var s = document.createElement('div'); s.className = 'search-sub'; s.textContent = r.sub;
+    box.appendChild(t); box.appendChild(s);
+    row.appendChild(img); row.appendChild(box);
+    row.addEventListener('click', function(){
+      closeSearch();
+      openAlbum(r.ai);
+      if (r.pi) showAlbumPhoto(r.ai, r.pi);
+    });
+    searchResults.appendChild(row);
+  });
+}
+function doSearch(){
+  var q = (searchInput && searchInput.value || '').trim().toLowerCase();
+  if (!q) { renderSearch([]); return; }
+  var rows = [];
+  for (var i = 0; i < ALBUMS.length; i++){
+    var a = ALBUMS[i];
+    if (!a) continue;
+    var an = String(a.name || '');
+    if (an.toLowerCase().indexOf(q) >= 0){
+      rows.push({ ai: i, pi: 0, title: an, sub: '相册 · ' + ((a.photos || []).length) + ' 张', thumb: coverSourceOf(i) });
+    }
+    var ps = a.photos || [];
+    for (var j = 0; j < ps.length; j++){
+      var p = ps[j] || {};
+      var name = String(p.name || ''), note = String(p.note || '');
+      if (name.toLowerCase().indexOf(q) >= 0 || note.toLowerCase().indexOf(q) >= 0){
+        rows.push({
+          ai: i, pi: j,
+          title: name || ('照片 ' + (j + 1)),
+          sub: an + (note ? ' · ' + note.slice(0, 40) : ''),
+          thumb: p.thumb || p.src
+        });
+      }
+    }
+    if (rows.length > 80) break;
+  }
+  renderSearch(rows.slice(0, 80));
+}
+if (searchBtnEl) searchBtnEl.addEventListener('click', openSearch);
+if (searchClose) searchClose.addEventListener('click', closeSearch);
+if (searchPanel) searchPanel.addEventListener('click', function(e){ if (e.target === searchPanel) closeSearch(); });
+if (searchInput){
+  searchInput.addEventListener('input', doSearch);
+  searchInput.addEventListener('keydown', function(e){
+    e.stopPropagation();
+    if (e.key === 'Escape') closeSearch();
+    if (e.key === 'Enter'){
+      var first = searchResults && searchResults.querySelector('.search-row');
+      if (first) first.click();
+    }
+  });
+}
+document.addEventListener('keydown', function(e){
+  if (e.key === 'Escape' && searchPanel && searchPanel.classList.contains('open')){ closeSearch(); return; }
+  if (e.key === '/' && searchPanel && !searchPanel.classList.contains('open') && !lb.classList.contains('open')){
+    var ae = document.activeElement;
+    if (ae && (ae.tagName === 'INPUT' || ae.isContentEditable)) return;
+    e.preventDefault();
+    openSearch();
+  }
+});
+
+/* 灯箱：置顶 / 保存原图 */
+var pinBtn = document.getElementById('lb-pin');
+var savePhotoBtn = document.getElementById('save-photo');
+if (pinBtn) pinBtn.addEventListener('click', function(e){ e.stopPropagation(); togglePin(); });
+if (savePhotoBtn) savePhotoBtn.addEventListener('click', function(e){ e.stopPropagation(); saveCurrentPhoto(); });
 
 /* 在灯箱内切换到上/下一个相册（保持灯箱打开，定位到第 1 张照片） */
 function switchAlbum(d){
@@ -1801,8 +2059,8 @@ function bootFromRecords(recs){
     return alb;
   });
 
-  /* —— 主环：用户的个人相册。按创建时间排序，老数据从 id 时间戳推出来 —— */
-  userRecs.sort(function(a, b){ return albumCreatedAt(a) - albumCreatedAt(b); });
+  /* —— 主环：用户的个人相册。置顶的排最前，其余按创建时间 —— */
+  userRecs.sort(albumOrderCompare);
   ALBUMS = userRecs;
 
   var created = [];
