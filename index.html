@@ -2,9 +2,14 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Cache-Control" content="no-store">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>我的光影相册 · Photo Gallery</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#05060d">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="光影相册">
 <!--
   旋转画廊动画引擎 (gallery-heading)
   Source: ThreeUI Community - https://threeui.com - MIT License (Meng To / Design+Code)
@@ -241,11 +246,15 @@
   #save-photo{top:134px}
   #del-photo{top:188px}
   #lb-pin{position:fixed;left:26px;top:74px;width:46px;height:46px;font-size:20px}
+  #lb-play{right:26px;top:242px;width:46px;height:46px;font-size:15px}
+  #lb-share{right:26px;top:296px;width:46px;height:46px;font-size:18px}
   #lb-hint{bottom:74px}
   @media (max-width:640px){
     #lb-upload{top:64px;right:14px}
     #save-photo{top:114px;right:14px}
     #del-photo{top:164px;right:14px}
+    #lb-play{right:14px;top:214px;width:40px;height:40px}
+    #lb-share{right:14px;top:260px;width:40px;height:40px}
     #lb-pin{left:14px;top:64px;width:40px;height:40px;font-size:18px}
     #lb-hint{bottom:64px}
   }
@@ -284,6 +293,8 @@
   <div id="del-album" title="删除整个相册及其所有照片"><span class="ic">&minus;</span>删除相册</div>
   <div id="save-photo" title="把这张照片的原图保存到电脑"><span class="ic">&#8681;</span>保存原图</div>
   <div class="lb-btn" id="lb-pin" title="置顶这个相册">&#9734;</div>
+  <div class="lb-btn" id="lb-play" title="幻灯片播放">&#9654;</div>
+  <div class="lb-btn" id="lb-share" title="生成分享卡片">&#10022;</div>
   <div id="lb-strip"></div>
 </div>
 
@@ -1082,6 +1093,7 @@ function openLightbox(ai){ openAlbum(ai); }   /* 兼容别名 */
 function closeLightbox(){
   lb.classList.remove('open');
   curAlbum = -1; curPhoto = 0;
+  stopSlide();
   var strip = document.getElementById('lb-strip');
   if (strip){ strip.style.display = 'none'; strip.innerHTML = ''; strip.removeAttribute('data-album'); }
   window.__play();                /* 关闭后恢复动画 */
@@ -1336,6 +1348,99 @@ var savePhotoBtn = document.getElementById('save-photo');
 if (pinBtn) pinBtn.addEventListener('click', function(e){ e.stopPropagation(); togglePin(); });
 if (savePhotoBtn) savePhotoBtn.addEventListener('click', function(e){ e.stopPropagation(); saveCurrentPhoto(); });
 
+/* —— 幻灯片播放 —— */
+var slideTimer = null, slideOn = false;
+function setSlideUI(){
+  var b = document.getElementById('lb-play');
+  if (b) b.innerHTML = slideOn ? '&#10074;&#10074;' : '&#9654;';
+  if (b) b.title = slideOn ? '暂停播放' : '幻灯片播放';
+}
+function stopSlide(){
+  if (slideTimer){ clearInterval(slideTimer); slideTimer = null; }
+  if (slideOn){ slideOn = false; setSlideUI(); }
+}
+function toggleSlide(){
+  if (slideOn){ stopSlide(); showToast('已暂停播放'); return; }
+  if (curAlbum < 0) return;
+  var al = ALBUMS[curAlbum];
+  if (!al || !al.photos || al.photos.length < 2){ showToast('这个相册至少要有 2 张照片才能播放'); return; }
+  slideOn = true; setSlideUI();
+  showToast('幻灯片播放中，再点一次暂停', 3000);
+  slideTimer = setInterval(function(){
+    if (!lb.classList.contains('open')){ stopSlide(); return; }
+    showAlbumPhoto(curAlbum, curPhoto + 1);
+  }, 5000);
+}
+var playBtn = document.getElementById('lb-play');
+if (playBtn) playBtn.addEventListener('click', function(e){ e.stopPropagation(); toggleSlide(); });
+
+/* —— 分享卡片：把相册前几张拼成一张竖版海报 —— */
+function makeShareCard(){
+  if (curAlbum < 0 || !ALBUMS[curAlbum]) return;
+  var al = ALBUMS[curAlbum];
+  var photos = (al.photos || []).slice(0, 3);
+  if (!photos.length){ showToast('这个相册还没有照片'); return; }
+  var W = 1080, H = 1440;
+  var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  var x = cv.getContext('2d');
+  var g = x.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#070912'); g.addColorStop(0.55, '#101637'); g.addColorStop(1, '#251a3d');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+
+  var imgs = new Array(photos.length), loaded = 0;
+  function drawCell(im, dx, dy, w, h, r){
+    x.save();
+    x.beginPath();
+    x.moveTo(dx + r, dy);
+    x.arcTo(dx + w, dy, dx + w, dy + h, r);
+    x.arcTo(dx + w, dy + h, dx, dy + h, r);
+    x.arcTo(dx, dy + h, dx, dy, r);
+    x.arcTo(dx, dy, dx + w, dy, r);
+    x.closePath(); x.clip();
+    x.translate(dx, dy);
+    try{ drawCover(x, im, w, h); }catch(e){}
+    x.restore();
+  }
+  function draw(){
+    var top = 360, gap = 26, cellW = (W - 120 - gap * 2) / 3, cellH = 620;
+    for (var i = 0; i < imgs.length; i++){
+      if (!imgs[i]) continue;
+      drawCell(imgs[i], 60 + i * (cellW + gap), top, cellW, cellH, 22);
+    }
+    x.textAlign = 'center';
+    x.fillStyle = '#ffffff';
+    x.font = '700 68px "Helvetica Neue","Microsoft YaHei",sans-serif';
+    var title = al.name || '我的相册';
+    x.fillText(title.length > 12 ? title.slice(0, 12) + '…' : title, W / 2, 190);
+    x.fillStyle = 'rgba(220,225,240,.72)';
+    x.font = '400 30px "Helvetica Neue","Microsoft YaHei",sans-serif';
+    x.fillText((al.photos || []).length + ' 张照片 · ' + new Date().getFullYear(), W / 2, 250);
+    x.strokeStyle = 'rgba(255,255,255,.16)'; x.lineWidth = 2;
+    x.beginPath(); x.moveTo(180, H - 150); x.lineTo(W - 180, H - 150); x.stroke();
+    x.fillStyle = 'rgba(190,200,225,.55)';
+    x.font = '400 26px "Helvetica Neue","Microsoft YaHei",sans-serif';
+    x.fillText('我的光影相册 · MY.GALLERY', W / 2, H - 92);
+
+    cv.toBlob(function(blob){
+      if (!blob){ showToast('生成失败，请重试'); return; }
+      var a = document.createElement('a');
+      a.download = (al.name || 'gallery') + '-分享卡.png';
+      a.href = URL.createObjectURL(blob);
+      document.body.appendChild(a); a.click();
+      setTimeout(function(){ URL.revokeObjectURL(a.href); if (a.parentNode) a.parentNode.removeChild(a); }, 800);
+      showToast('分享卡已生成');
+    }, 'image/png');
+  }
+  photos.forEach(function(p, i){
+    var im = new Image();
+    im.onload = im.onerror = function(){ if (++loaded === photos.length) draw(); };
+    im.src = p.src;
+    imgs[i] = im;
+  });
+}
+var shareBtn = document.getElementById('lb-share');
+if (shareBtn) shareBtn.addEventListener('click', function(e){ e.stopPropagation(); makeShareCard(); });
+
 /* 在灯箱内切换到上/下一个相册（保持灯箱打开，定位到第 1 张照片） */
 function switchAlbum(d){
   var n = curAlbum + d;
@@ -1389,8 +1494,10 @@ var uploadBtn  = document.getElementById('lb-upload');
 var newAlbumBtn = document.getElementById('new-album');
 var toastEl    = document.getElementById('toast');
 var toastTimer = null;
+var lastToastAt = 0;
 function showToast(msg, dur){
   if (!toastEl) return;
+  lastToastAt = Date.now();
   toastEl.textContent = msg; toastEl.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(function(){ toastEl.classList.remove('show'); }, dur || 2600);
@@ -1791,6 +1898,9 @@ function checkBackupReminder(){
   var days = last ? (Date.now() - last) / 86400000 : 999;
   if (changesSinceBackup >= 10 && days >= 2){
     setTimeout(function(){
+      /* 别在用户刚操作完、或正在看照片时插话，免得把提示顶掉 */
+      if (Date.now() - lastToastAt < 8000) return;
+      if (lb && lb.classList.contains('open')) return;
       showToast('改了不少照片但还没备份过，点左下角「备份」导出一份更稳妥。', 6000);
     }, 5000);
   }
@@ -2356,6 +2466,14 @@ function bootGallery(attempt){
 bootGallery(0);
 checkBackupReminder();
 checkStorageUsage();
+
+/* —— PWA：注册 Service Worker，支持"添加到主屏幕"和断网打开 —— */
+if ('serviceWorker' in navigator && (location.protocol === 'https:' ||
+    location.hostname === 'localhost' || location.hostname === '127.0.0.1')){
+  window.addEventListener('load', function(){
+    navigator.serviceWorker.register('sw.js').catch(function(){});
+  });
+}
 
 })();
 </script>
