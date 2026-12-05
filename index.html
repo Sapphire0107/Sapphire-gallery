@@ -153,12 +153,13 @@
   #cfm-yes{background:rgba(200,50,50,.85);border:1px solid rgba(255,120,120,.6);color:#fff}
 
   /* ============ 搜索 ============ */
-  #search-btn{position:fixed;right:26px;top:22px;z-index:30;width:42px;height:42px;
+  #search-btn,#trash-btn{position:fixed;right:26px;top:22px;z-index:30;width:42px;height:42px;
     display:flex;align-items:center;justify-content:center;cursor:pointer;color:#cfd8e6;
     background:rgba(70,85,120,0.22);border:1px solid rgba(150,170,210,0.35);border-radius:50%;
     backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);transition:background .2s,color .2s}
-  #search-btn:hover{background:rgba(100,120,170,.45);color:#fff}
-  @media (max-width:640px){#search-btn{right:14px;top:14px;width:38px;height:38px}}
+  #search-btn:hover,#trash-btn:hover{background:rgba(100,120,170,.45);color:#fff}
+  #trash-btn{right:78px}
+  @media (max-width:640px){#search-btn{right:14px;top:14px;width:38px;height:38px}#trash-btn{right:60px;top:14px;width:38px;height:38px}}
   #search-panel{position:fixed;inset:0;z-index:200;display:none;flex-direction:column;
     align-items:center;padding-top:12vh;background:rgba(0,0,0,.78);
     -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
@@ -183,6 +184,38 @@
   .search-sub{color:#8b94a3;font:400 12px/1.4 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #search-empty{color:#8b94a3;text-align:center;padding:22px 0;
+    font:400 14px/1.6 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif}
+
+  /* ============ 回收站 ============ */
+  #trash-panel{position:fixed;inset:0;z-index:200;display:none;align-items:flex-start;justify-content:center;
+    padding-top:10vh;background:rgba(0,0,0,.78);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+  #trash-panel.open{display:flex;animation:lbFade .2s ease}
+  #trash-box{width:min(620px,92vw);max-height:72vh;display:flex;flex-direction:column;
+    background:rgba(20,22,30,.97);border:1px solid rgba(255,255,255,.16);border-radius:14px;
+    box-shadow:0 12px 40px rgba(0,0,0,.6);overflow:hidden}
+  #trash-head{display:flex;align-items:center;gap:10px;padding:14px 16px;
+    border-bottom:1px solid rgba(255,255,255,.08)}
+  .trash-title{color:#fff;font:600 15px/1 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;letter-spacing:.06em}
+  #trash-usage{margin-left:auto;color:#8b94a3;font:400 12px/1 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif}
+  #trash-close{cursor:pointer;color:#9aa3b2;font:400 22px/1 Arial;padding:0 4px}
+  #trash-close:hover{color:#fff}
+  #trash-list{overflow-y:auto;padding:8px}
+  .trash-row{display:flex;align-items:center;gap:12px;padding:8px;border-radius:10px}
+  .trash-row:hover{background:rgba(255,255,255,.05)}
+  .trash-row img{width:44px;height:44px;object-fit:cover;border-radius:6px;flex:0 0 auto;background:#1a1c24}
+  .trash-row .t{flex:1;min-width:0;text-align:left}
+  .trash-row .t b{display:block;color:#eaeaea;font:500 13px/1.4 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .trash-row .t span{color:#8b94a3;font:400 12px/1.4 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif}
+  .trash-act{flex:0 0 auto;cursor:pointer;padding:6px 12px;border-radius:16px;user-select:none;
+    font:500 12px/1 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;letter-spacing:.04em;
+    color:#cfe3ff;background:rgba(70,110,200,.25);border:1px solid rgba(130,170,255,.4)}
+  .trash-act:hover{background:rgba(80,130,230,.45)}
+  .trash-act.danger{color:#ffd9d9;background:rgba(170,40,40,.2);border-color:rgba(255,120,120,.45)}
+  .trash-act.danger:hover{background:rgba(215,60,60,.45)}
+  #trash-foot{padding:10px 16px;border-top:1px solid rgba(255,255,255,.08);color:#6f7684;
+    font:400 12px/1.5 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif}
+  #trash-empty{color:#8b94a3;text-align:center;padding:28px 0;
     font:400 14px/1.6 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif}
 
   /* ============ 灯箱底部胶片条 ============ */
@@ -266,6 +299,24 @@
     <span id="search-close" title="关闭">&#215;</span>
   </div>
   <div id="search-results"></div>
+</div>
+
+<div id="trash-btn" title="回收站：误删的照片和相册可以在这里找回">
+  <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+    <path d="M4 7h16M9 7V5h6v2M6.5 7l1 13h9l1-13" fill="none" stroke="currentColor"
+          stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+</div>
+<div id="trash-panel">
+  <div id="trash-box">
+    <div id="trash-head">
+      <span class="trash-title">回收站</span>
+      <span id="trash-usage"></span>
+      <span id="trash-close" title="关闭">&#215;</span>
+    </div>
+    <div id="trash-list"></div>
+    <div id="trash-foot">删除的照片和相册会在这里保留 7 天，之后自动清理。存储空间不足时可手动彻底删除。</div>
+  </div>
 </div>
 
 <div id="cfm-overlay"><div id="cfm-box"><div id="cfm-text"></div><div id="cfm-btns"><span id="cfm-no">取消</span><span id="cfm-yes">确定删除</span></div></div></div>
@@ -1201,6 +1252,84 @@ document.addEventListener('keydown', function(e){
   }
 });
 
+/* —— 回收站面板 —— */
+var trashBtnEl = document.getElementById('trash-btn');
+var trashPanel = document.getElementById('trash-panel');
+var trashListEl = document.getElementById('trash-list');
+var trashUsageEl = document.getElementById('trash-usage');
+var trashCloseEl = document.getElementById('trash-close');
+
+function agoText(ts){
+  var s = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (s < 60) return '刚刚';
+  if (s < 3600) return Math.floor(s / 60) + ' 分钟前';
+  if (s < 86400) return Math.floor(s / 3600) + ' 小时前';
+  return Math.floor(s / 86400) + ' 天前';
+}
+function fmtBytes(n){
+  if (!n) return '0 B';
+  if (n < 1048576) return (n / 1024).toFixed(0) + ' KB';
+  if (n < 1073741824) return (n / 1048576).toFixed(1) + ' MB';
+  return (n / 1073741824).toFixed(2) + ' GB';
+}
+function updateTrashUsage(){
+  if (!trashUsageEl) return;
+  if (!navigator.storage || !navigator.storage.estimate){ trashUsageEl.textContent = ''; return; }
+  navigator.storage.estimate().then(function(est){
+    if (est && est.usage != null && est.quota) trashUsageEl.textContent = '已用 ' + fmtBytes(est.usage) + ' / ' + fmtBytes(est.quota);
+  }).catch(function(){});
+}
+function renderTrash(){
+  if (!trashListEl) return;
+  trashListEl.innerHTML = '';
+  if (!TRASH.length){ trashListEl.innerHTML = '<div id="trash-empty">回收站是空的</div>'; return; }
+  for (var i = TRASH.length - 1; i >= 0; i--){
+    var it = TRASH[i];
+    if (!it) continue;
+    var row = document.createElement('div'); row.className = 'trash-row';
+    var img = document.createElement('img'); img.alt = '';
+    var title, sub;
+    if (it.kind === 'photo' && it.photo){
+      img.src = it.photo.thumb || it.photo.src || '';
+      title = it.photo.name || '照片';
+      sub = '照片 · 来自「' + (it.albumName || '相册') + '」· ' + agoText(it.at);
+    } else if (it.kind === 'album' && it.album){
+      var first = (it.album.photos || [])[0];
+      img.src = (first && (first.thumb || first.src)) || '';
+      title = it.album.name || '相册';
+      sub = '相册 · ' + ((it.album.photos || []).length) + ' 张照片 · ' + agoText(it.at);
+    } else { continue; }
+    var t = document.createElement('div'); t.className = 't';
+    var b = document.createElement('b'); b.textContent = title;
+    var sp = document.createElement('span'); sp.textContent = sub;
+    t.appendChild(b); t.appendChild(sp);
+    var restore = document.createElement('span'); restore.className = 'trash-act'; restore.textContent = '恢复';
+    var purge = document.createElement('span'); purge.className = 'trash-act danger'; purge.textContent = '彻底删除';
+    restore.addEventListener('click', (function(idx){
+      return function(){
+        restoreTrashItem(idx).then(function(ok){ if (ok){ renderTrash(); updateTrashUsage(); showToast('已恢复'); } });
+      };
+    })(i));
+    purge.addEventListener('click', (function(idx){
+      return function(){
+        askConfirm('彻底删除后无法恢复，确定吗？', function(){
+          deleteTrashItem(idx).then(function(ok){ if (ok){ renderTrash(); updateTrashUsage(); showToast('已彻底删除'); } });
+        });
+      };
+    })(i));
+    row.appendChild(img); row.appendChild(t); row.appendChild(restore); row.appendChild(purge);
+    trashListEl.appendChild(row);
+  }
+}
+function openTrash(){ if (!trashPanel) return; renderTrash(); updateTrashUsage(); trashPanel.classList.add('open'); }
+function closeTrash(){ if (trashPanel) trashPanel.classList.remove('open'); }
+if (trashBtnEl) trashBtnEl.addEventListener('click', openTrash);
+if (trashCloseEl) trashCloseEl.addEventListener('click', closeTrash);
+if (trashPanel) trashPanel.addEventListener('click', function(e){ if (e.target === trashPanel) closeTrash(); });
+document.addEventListener('keydown', function(e){
+  if (e.key === 'Escape' && trashPanel && trashPanel.classList.contains('open')) closeTrash();
+});
+
 /* 灯箱：置顶 / 保存原图 */
 var pinBtn = document.getElementById('lb-pin');
 var savePhotoBtn = document.getElementById('save-photo');
@@ -1305,6 +1434,11 @@ var dbBlocked = false;           /* 其它标签页占用导致升级被挡住 *
 var storageBlocked = null;       /* 非空 = 只读保护模式（值为错误对象） */
 var peerChannel = null;
 var peerWarnAt = 0;
+var TRASH_ID = '__trash__';      /* 回收站记录：和相册存在同一个 store 里，靠特殊 id 区分 */
+var TRASH_DAYS = 7;              /* 删除的东西保留 7 天，之后自动清理 */
+var TRASH = [];                  /* [{ kind:'photo'|'album', at, albumId, albumName, photo|album }] */
+var changesSinceBackup = 0;
+var storageWarned = false;
 var TAB_ID = 'tab-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
 
 /* —— 唯一 ID：优先 crypto.randomUUID（强唯一）；降级也要带随机位，绝不只用 Date.now() —— *
@@ -1578,6 +1712,7 @@ function saveAlbumAt(ai, okText){
   var snap = cloneData(al);
   return dbWrite(snap ? [snap] : [], null).then(function(){
     notifyPeers();
+    noteChange();
     if (okText) showToast(okText);
     return true;
   }, function(err){
@@ -1591,6 +1726,84 @@ function askConfirmAsync(msg){
   return new Promise(function(resolve){
     askConfirm(msg, function(){ resolve(true); }, function(){ resolve(false); });
   });
+}
+
+/* ================= 回收站：删除先进回收站，7 天内可恢复 ================= */
+function trashRecord(){ return { id: TRASH_ID, items: TRASH.slice() }; }
+
+function purgeOldTrash(){
+  var cutoff = Date.now() - TRASH_DAYS * 86400000;
+  var before = TRASH.length;
+  TRASH = TRASH.filter(function(t){ return t && typeof t.at === 'number' && t.at >= cutoff; });
+  return before !== TRASH.length;
+}
+
+function restoreTrashItem(index){
+  var it = TRASH[index];
+  if (!it) return Promise.resolve(false);
+  var touched = [];
+  if (it.kind === 'album' && it.album){
+    if (indexOfAlbumId(it.album.id) < 0){ ALBUMS.push(it.album); ALBUMS.sort(albumOrderCompare); }
+    touched.push(it.album);
+  } else if (it.kind === 'photo' && it.photo){
+    var ai = indexOfAlbumId(it.albumId);
+    if (ai < 0){
+      var nb = { id: uid('a'), name: it.albumName || '恢复的照片', photos: [], createdAt: Date.now() };
+      ALBUMS.push(nb); ALBUMS.sort(albumOrderCompare);
+      ai = indexOfAlbumId(nb.id);
+      touched.push(nb);
+    }
+    ALBUMS[ai].photos.push(it.photo);
+    if (touched.indexOf(ALBUMS[ai]) < 0) touched.push(ALBUMS[ai]);
+  } else {
+    return Promise.resolve(false);
+  }
+  TRASH.splice(index, 1);
+  return dbWrite(touched.concat([trashRecord()]), null).then(function(){
+    notifyPeers();
+    preloadCovers(function(){ rebuildRing(); });
+    return true;
+  }, function(err){ warnStorage(err); return false; });
+}
+
+function deleteTrashItem(index){
+  if (index < 0 || index >= TRASH.length) return Promise.resolve(false);
+  TRASH.splice(index, 1);
+  return dbWrite([trashRecord()], null).then(function(){ return true; },
+                                             function(err){ warnStorage(err); return false; });
+}
+
+/* ================= 备份提醒 / 存储用量 ================= */
+function noteChange(){
+  changesSinceBackup++;
+  try{ localStorage.setItem('sg_changes', String(changesSinceBackup)); }catch(e){}
+}
+function markBackedUp(){
+  changesSinceBackup = 0;
+  try{ localStorage.setItem('sg_changes', '0'); localStorage.setItem('sg_last_backup', String(Date.now())); }catch(e){}
+}
+function checkBackupReminder(){
+  var last = 0;
+  try{
+    last = +(localStorage.getItem('sg_last_backup') || 0);
+    changesSinceBackup = +(localStorage.getItem('sg_changes') || 0);
+  }catch(e){}
+  var days = last ? (Date.now() - last) / 86400000 : 999;
+  if (changesSinceBackup >= 10 && days >= 2){
+    setTimeout(function(){
+      showToast('改了不少照片但还没备份过，点左下角「备份」导出一份更稳妥。', 6000);
+    }, 5000);
+  }
+}
+function checkStorageUsage(){
+  if (storageWarned || !navigator.storage || !navigator.storage.estimate) return;
+  navigator.storage.estimate().then(function(est){
+    if (!est || !est.quota) return;
+    if (est.usage / est.quota > 0.85){
+      storageWarned = true;
+      showToast('浏览器本地存储已用到 ' + Math.round(est.usage / est.quota * 100) + '%，建议先「备份」再清理些旧照片。', 7000);
+    }
+  }).catch(function(){});
 }
 
 /* 首次打开默认相册：主环为 24 个空相册（与 Sapphire 相册集无关） */
@@ -1763,16 +1976,21 @@ function delCurrentPhoto(){
   if (!al.photos || !al.photos.length){ showToast('这个相册已经是空的'); return; }
   var alId = al.id;
   var nm = al.photos[pi] ? (al.photos[pi].name || ('照片 '+(pi+1))) : '';
-  askConfirm('确定删除这张照片「' + nm + '」吗？（相册保留）', function(){
+  askConfirm('确定删除这张照片「' + nm + '」吗？（会先进回收站，7 天内可恢复）', function(){
     var removed = al.photos.splice(pi, 1)[0];
     var snap = cloneData(al);
-    dbWrite(snap ? [snap] : [], null).then(function(){
+    var trashed = { kind: 'photo', at: Date.now(), albumId: alId, albumName: al.name || '', photo: cloneData(removed) };
+    TRASH.push(trashed);
+    var puts = (snap ? [snap] : []).concat([trashRecord()]);
+    dbWrite(puts, null).then(function(){
       notifyPeers();
+      noteChange();
       refreshAlbumCover(ai, function(){ rebuildRing(); });
       if (ALBUMS[ai] && ALBUMS[ai].id === alId) showAlbumPhoto(ai, pi);
-      showToast('已删除照片，已保存到本地');
+      showToast('已移到回收站，7 天内可恢复');
     }, function(err){
       al.photos.splice(pi, 0, removed);   /* 写库失败就把照片放回原位，界面与本地不至于对不上 */
+      var ti = TRASH.indexOf(trashed); if (ti >= 0) TRASH.splice(ti, 1);
       warnStorage(err);
     });
   });
@@ -1783,21 +2001,24 @@ function delCurrentAlbum(){
   var al = ALBUMS[ai];
   var nm = al.name || ('相册 ' + (ai+1));
   var pc = al.photos ? al.photos.length : 0;
-  askConfirm('确定删除相册「' + nm + '」及其全部 ' + pc + ' 张照片吗？', function(){
+  askConfirm('确定删除相册「' + nm + '」及其全部 ' + pc + ' 张照片吗？（会先进回收站，7 天内可恢复）', function(){
     /* 先备份好现场，写库失败就整体回滚，绝不出现"界面上删了、库里还在"或反过来的错位 */
     var removedAlbum = ALBUMS.splice(ai, 1)[0];
     var removedCover = albumCovers.splice(ai, 1)[0];
+    var trashed = { kind: 'album', at: Date.now(), album: cloneData(removedAlbum) };
+    TRASH.push(trashed);
     var placeholder = null;
     if (!ALBUMS.length){
       placeholder = { id: uid('a'), name:'相册 1', photos:[], createdAt: Date.now() };
       ALBUMS.push(placeholder);
     }
-    dbWrite(placeholder ? [placeholder] : [], [removedAlbum.id]).then(function(){
+    dbWrite((placeholder ? [placeholder] : []).concat([trashRecord()]), [removedAlbum.id]).then(function(){
       notifyPeers();
+      noteChange();
       curAlbum = -1; curPhoto = 0;
       closeLightbox();
       preloadCovers();                           /* 重建封面与照片环 */
-      showToast('已删除相册，照片环已更新');
+      showToast('已移到回收站，7 天内可恢复');
     }, function(err){
       if (placeholder){
         var ix = ALBUMS.indexOf(placeholder);
@@ -1805,6 +2026,7 @@ function delCurrentAlbum(){
       }
       ALBUMS.splice(ai, 0, removedAlbum);
       albumCovers.splice(ai, 0, removedCover);
+      var ti = TRASH.indexOf(trashed); if (ti >= 0) TRASH.splice(ti, 1);
       warnStorage(err);
     });
   });
@@ -1922,6 +2144,7 @@ function exportBackup(){
   link.href = url; document.body.appendChild(link); link.click();
   setTimeout(function(){ document.body.removeChild(link); URL.revokeObjectURL(url); }, 500);
   showToast('备份已下载（含 ' + total + ' 张照片）');
+  markBackedUp();
 }
 if (exportBtn) exportBtn.addEventListener('click', exportBackup);
 if (importBtn) importBtn.addEventListener('click', function(){ importFile.click(); });
@@ -2035,6 +2258,7 @@ function bootFromRecords(recs){
     if (!raw || raw.id == null) continue;
     var aid = String(raw.id);
     if (!aid) continue;
+    if (aid === TRASH_ID){ TRASH = (Array.isArray(raw.items) ? raw.items : []).filter(Boolean); continue; }
     if (aid === 'default-sapphire'){ legacyIds.push(aid); continue; }   /* 早期单相册结构，新记录写成功后再删 */
     var rec = normalizeAlbum(raw);
     rec.id = aid;
@@ -2088,6 +2312,7 @@ function bootFromRecords(recs){
 
   /* —— 迁移回写：一次事务写完；失败也只是"下次再迁"，照片一张不少 —— */
   var puts = dirty.concat(created).concat(sapphirePuts);
+  if (purgeOldTrash()) puts.push(trashRecord());   /* 回收站里超过 7 天的顺手清掉 */
   function commitMigration(deleteIds){
     if (!puts.length && !deleteIds.length) return;
     dbWrite(puts, deleteIds).then(function(){ notifyPeers(); }, function(err){
@@ -2129,6 +2354,8 @@ function bootGallery(attempt){
   });
 }
 bootGallery(0);
+checkBackupReminder();
+checkStorageUsage();
 
 })();
 </script>
