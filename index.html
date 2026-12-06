@@ -96,6 +96,11 @@
     font:500 14px/1.45 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;letter-spacing:.05em;
     opacity:0;pointer-events:none;transition:opacity .35s;max-width:86vw;text-align:center}
   #toast.show{opacity:1}
+  /* 致命错误提示条：只在脚本报错时出现，方便手机上一眼看出问题 */
+  #fatal{position:fixed;left:0;right:0;bottom:0;z-index:9999;display:none;
+    background:rgba(150,20,20,.94);color:#fff;padding:10px 14px;
+    font:500 12px/1.5 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;
+    letter-spacing:.02em;word-break:break-all;pointer-events:none}
 
   /* ============ 灯箱顶部的相册名 + 左下角"新建相册"按钮 ============ */
   #lb-album{outline:none;border-radius:8px;padding:4px 14px;cursor:text;transition:background .2s,box-shadow .2s}
@@ -2531,7 +2536,27 @@ function bootGallery(attempt){
     });
   });
 }
-bootGallery(0);
+/* 手机排查用：任何未捕获错误都显示出来（截图就能定位问题）。
+   必须在启动逻辑之前注册，否则启动阶段抛错就来不及显示了。 */
+function showFatal(msg){
+  try{
+    var d = document.getElementById('fatal');
+    if (!d){ d = document.createElement('div'); d.id = 'fatal'; document.body.appendChild(d); }
+    d.textContent = '⚠ ' + msg + ' · ' + APP_VERSION + ' · ' + (CAN_WEBP ? 'webp' : 'no-webp');
+    d.style.display = 'block';
+  }catch(e){}
+}
+window.addEventListener('error', function(e){ showFatal(String((e && e.message) || 'script error')); });
+window.addEventListener('unhandledrejection', function(e){
+  var r = e && e.reason;
+  showFatal('promise: ' + String((r && (r.message || r.name)) || r));
+});
+
+try{
+  bootGallery(0);
+}catch(err){
+  showFatal('启动失败: ' + (err && err.message));
+}
 checkBackupReminder();
 checkStorageUsage();
 
