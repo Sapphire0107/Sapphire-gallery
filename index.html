@@ -390,7 +390,8 @@ function rng(seed){
 function mkc(w,h){ var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 
 /* 胶片颗粒纹理 */
-var TS = 512;
+/* 卡片纹理尺寸：手机上降到 384，纹理内存从约 48MB 降到约 27MB，避免低内存机型被系统回收 */
+var TS = (window.matchMedia && window.matchMedia('(max-width: 640px)').matches) ? 384 : 512;
 var grainTile = (function(){
   var c = mkc(160,160), x = c.getContext('2d'), d = x.createImageData(160,160), r = rng(0x51F3);
   for (var i = 0; i < d.data.length; i += 4){
@@ -830,6 +831,10 @@ cv.addEventListener('pointerdown', function(e){
       document.activeElement.getAttribute && document.activeElement.getAttribute('contenteditable') === 'true'){
     document.activeElement.blur();
   }
+  /* 手指比鼠标抖得多：触摸用更宽松的阈值，否则轻轻一点就被当成拖动，导致"点不开相册" */
+  var touch = (e.pointerType === 'touch' || e.pointerType === 'pen');
+  dragSlop = touch ? 20 : 10;      /* 超过它才算"开始拖动" */
+  tapSlop  = touch ? 30 : 14;      /* 抬起时位移小于它才算"点击" */
   downX = e.clientX; downY = e.clientY; downTime = Date.now();
   var p = clientToCanvas(e.clientX, e.clientY);
   downHit = pickCard(p[0], p[1]);
@@ -843,7 +848,7 @@ cv.addEventListener('pointerdown', function(e){
 cv.addEventListener('pointermove', function(e){
   if (!dragging && !downTime) return;
   var moved = Math.abs(e.clientX - downX) + Math.abs(e.clientY - downY);
-  if (!dragging && moved > 10){
+  if (!dragging && moved > dragSlop){
     dragging = true; mouseX = null; hasMouse = false;   /* 拖动期间不跟手/不巡游 */
     setHover(-1);
   }
@@ -852,7 +857,7 @@ cv.addEventListener('pointermove', function(e){
     targetSpin = target;
     targetAxis = dragStartAxis - (e.clientY - dragStartY) / window.innerHeight * 180;  /* 上拖抬高视角，一屏拖满 180° */
     if (mouseX !== null) followOffset = target - (mouseX * Math.PI * 2 - Math.PI);  /* 跟随目标叠加拖动量，防松手弹回 */
-    downTime = 0;                                        /* 一旦确认拖动，抬起不再算单击 */
+    /* 不在这里清 downTime：手指抖动导致的小幅"拖动"仍应在抬起时算作点击 */
   }
 }, { passive: true });
 function endDrag(){
@@ -866,6 +871,7 @@ window.addEventListener('pointercancel', endDrag);
 if (!window.PointerEvent){
   cv.addEventListener('touchstart', function(e){
     var t=e.changedTouches[0]; tStartX=t.clientX; tStartY=t.clientY;
+    dragSlop = 20; tapSlop = 30;   /* 没有 PointerEvent 的浏览器，同样放宽手指容差 */
     downX=t.clientX; downY=t.clientY; downTime=Date.now();
     dragStartX=dragLastX=t.clientX; dragStartY=t.clientY; dragStartSpin=targetSpin; dragStartAxis=targetAxis; dragLastT=performance.now();
     var p=clientToCanvas(t.clientX,t.clientY); downHit=pickCard(p[0],p[1]);
@@ -873,26 +879,46 @@ if (!window.PointerEvent){
   cv.addEventListener('touchmove', function(e){
     var t=e.changedTouches[0];
     var moved=Math.abs(t.clientX-downX)+Math.abs(t.clientY-downY);
-    if(!dragging && moved>10){ dragging=true; mouseX=null; hasMouse=false; setHover(-1); }
+    if(!dragging && moved>dragSlop){ dragging=true; mouseX=null; hasMouse=false; setHover(-1); }
     if(dragging){
       var target=dragStartSpin-(t.clientX-dragStartX)/window.innerWidth*DRAG_SENS;
       targetSpin = target;
       targetAxis = dragStartAxis-(t.clientY-dragStartY)/window.innerHeight*180;
-      downTime=0;
     }
   }, {passive:true});
   window.addEventListener('touchend', endDrag);
   window.addEventListener('touchcancel', endDrag);
 }
-cv.addEventListener('pointerup', function(e){
+var lastPointerUpAt = 0;
+var dragSlop = 10, tapSlop = 14;
+
+/* 抬起时判定"这是一次点击"：位移与耗时都在容差内，才打开命中的相册 */
+function finishTap(x, y, moved, elapsed, thenReset){
   if (lb.classList.contains('open')){ downHit = -1; return; }
-  var moved = Math.abs(e.clientX - downX) + Math.abs(e.clientY - downY);
-  if (moved > 14 || Date.now() - downTime > 1000){ downHit = -1; return; }
+  if (moved > tapSlop || elapsed > 800){ downHit = -1; return; }
   var hit = downHit;
-  if (hit < 0){ var p = clientToCanvas(e.clientX, e.clientY); hit = pickCard(p[0], p[1]); }
+  if (hit < 0){ var p = clientToCanvas(x, y); hit = pickCard(p[0], p[1]); }
   if (hit >= 0) openAlbum(hit);
   downHit = -1;
+}
+
+cv.addEventListener('pointerup', function(e){
+  lastPointerUpAt = Date.now();
+  finishTap(e.clientX, e.clientY,
+            Math.abs(e.clientX - downX) + Math.abs(e.clientY - downY),
+            Date.now() - downTime);
 });
+
+/* 兜底：少数手机 WebView 会吞掉 pointerup（或只发 touch 事件），
+   这里补一条 touchend 通道；pointerup 已经处理过的就跳过，避免重复打开 */
+cv.addEventListener('touchend', function(e){
+  if (Date.now() - lastPointerUpAt < 500) return;
+  var t = e.changedTouches && e.changedTouches[0];
+  if (!t) return;
+  finishTap(t.clientX, t.clientY,
+            Math.abs(t.clientX - downX) + Math.abs(t.clientY - downY),
+            downTime ? Date.now() - downTime : 9999);
+}, { passive: true });
 cv.addEventListener('pointercancel', function(){ downHit = -1; downTime = 0; });
 cv.addEventListener('contextmenu', function(e){ e.preventDefault(); });
 
@@ -1061,11 +1087,17 @@ function showAlbumPhoto(ai, pi){
   /* 预解码后再设图，避免异步加载造成的闪黑与快速切换串图（无过渡动画） */
   var token = ++lbPhotoToken;
   var pre = new Image();
+  var guard = setTimeout(function(){        /* 弱网兜底：4 秒还没解码完也先显示 */
+    if (token !== lbPhotoToken) return;
+    lbImg.src = ph.src;
+  }, 4000);
   pre.onload = function(){
+    clearTimeout(guard);
     if (token !== lbPhotoToken) return;
     lbImg.src = ph.src;
   };
   pre.onerror = function(){
+    clearTimeout(guard);
     if (token !== lbPhotoToken) return;
     lbImg.src = ph.src;
   };
@@ -1952,7 +1984,10 @@ function sapphireAlbums(){
   return out;
 }
 
-/* 预加载所有相册封面到 albumCovers，完成后按数量重建环 */
+/* 预加载所有相册封面到 albumCovers，完成后按数量重建环。
+   ⚠ 必须有超时兜底：手机上只要有一张图片一直不返回（弱网、代理、CDN 抖动），
+   原来的实现会永远等下去，结果就是点了"查看 Sapphire 相册"之后照片环一直是旧内容。 */
+var COVER_TIMEOUT = 7000;
 function preloadCovers(done){
   albumCovers = [];
   var pending = ALBUMS.length, finished = false;
@@ -1968,8 +2003,17 @@ function preloadCovers(done){
       var src = coverSourceOf(idx);
       if (!src || (ALBUMS[idx] && isSapphireId(ALBUMS[idx].id) && !sapphireRevealed)){ albumCovers[idx] = null; chk(); return; }
       var im = new Image();
-      im.onload  = function(){ albumCovers[idx] = im; chk(); };
-      im.onerror = function(){ albumCovers[idx] = null; chk(); };
+      var settled = false;
+      function settle(ok){
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        albumCovers[idx] = ok ? im : null;
+        chk();
+      }
+      var timer = setTimeout(function(){ settle(false); }, COVER_TIMEOUT);
+      im.onload  = function(){ settle(true); };
+      im.onerror = function(){ settle(false); };
       albumCovers[idx] = im; im.src = src;
     })(i);
   }
