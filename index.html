@@ -379,6 +379,16 @@ var RING = {
 var DUR = 20.0;
 var CAP = 142, SMALL = 22;
 var SANS = '"Helvetica Neue",Helvetica,"Inter",Arial,system-ui,"Microsoft YaHei","PingFang SC",sans-serif';
+var APP_VERSION = 'v8-mobile-fix';
+
+/* 设备是否支持 WebP：老款 iOS / Android WebView 不认，内置照片需要回退到 jpg */
+var CAN_WEBP = (function(){
+  try{
+    var c = document.createElement('canvas');
+    c.width = c.height = 1;
+    return c.toDataURL('image/webp').indexOf('data:image/webp') === 0;
+  }catch(e){ return false; }
+})();
 
 function rng(seed){
   var s = seed >>> 0;
@@ -890,10 +900,12 @@ if (!window.PointerEvent){
   window.addEventListener('touchcancel', endDrag);
 }
 var lastPointerUpAt = 0;
+var lastGestureEndAt = 0;
 var dragSlop = 10, tapSlop = 14;
 
 /* 抬起时判定"这是一次点击"：位移与耗时都在容差内，才打开命中的相册 */
-function finishTap(x, y, moved, elapsed, thenReset){
+function finishTap(x, y, moved, elapsed){
+  lastGestureEndAt = Date.now();
   if (lb.classList.contains('open')){ downHit = -1; return; }
   if (moved > tapSlop || elapsed > 800){ downHit = -1; return; }
   var hit = downHit;
@@ -909,8 +921,7 @@ cv.addEventListener('pointerup', function(e){
             Date.now() - downTime);
 });
 
-/* 兜底：少数手机 WebView 会吞掉 pointerup（或只发 touch 事件），
-   这里补一条 touchend 通道；pointerup 已经处理过的就跳过，避免重复打开 */
+/* 兜底 1：少数手机 WebView 会吞掉 pointerup（或只发 touch 事件） */
 cv.addEventListener('touchend', function(e){
   if (Date.now() - lastPointerUpAt < 500) return;
   var t = e.changedTouches && e.changedTouches[0];
@@ -919,6 +930,16 @@ cv.addEventListener('touchend', function(e){
             Math.abs(t.clientX - downX) + Math.abs(t.clientY - downY),
             downTime ? Date.now() - downTime : 9999);
 }, { passive: true });
+
+/* 兜底 2：如果浏览器连 pointerup / touchend 都没给出来，最后还有 click。
+   只在这一轮手势确实没被处理过时才接管，避免同一次点击开两次。 */
+cv.addEventListener('click', function(e){
+  if (lb.classList.contains('open')) return;
+  if (Date.now() - lastGestureEndAt < 900) return;
+  var p = clientToCanvas(e.clientX, e.clientY);
+  var hit = pickCard(p[0], p[1]);
+  if (hit >= 0) openAlbum(hit);
+});
 cv.addEventListener('pointercancel', function(){ downHit = -1; downTime = 0; });
 cv.addEventListener('contextmenu', function(e){ e.preventDefault(); });
 
@@ -1969,14 +1990,17 @@ function sapphireAlbums(){
     'IMG_20261129_094230.jpg','IMG_20261202_161810.jpg'
   ];
   var out = [];
+  /* 老设备（iOS 13 及以下、老 Android WebView）不认 WebP，这时回退到 jpg 原图，
+     否则内置相册会一片空白。缩略图只有 webp，回退时直接用原图当封面。 */
+  var ext = CAN_WEBP ? '.webp' : '.jpg';
   for (var i = 0; i < files.length; i++){
     var base = files[i].replace(/\.(jpe?g|png)$/i, '');
     out.push({
       id: 'default-sapphire-' + (i + 1),
       name: 'Sapphire ' + (i + 1),
       photos: [{
-        src: 'photos/' + base + '.webp',            /* 灯箱用 2000px 原图 */
-        thumb: 'photos/thumbs/' + base + '.webp',   /* 环上卡片用 512px 缩略图 */
+        src: 'photos/' + base + ext,                                        /* 灯箱用 2000px 原图 */
+        thumb: CAN_WEBP ? ('photos/thumbs/' + base + '.webp') : ('photos/' + base + '.jpg'),  /* 环上卡片 */
         name: 'Sapphire ' + (i + 1)
       }]
     });
@@ -2510,6 +2534,14 @@ function bootGallery(attempt){
 bootGallery(0);
 checkBackupReminder();
 checkStorageUsage();
+
+/* 版本标记：刷新后看到这条提示，说明拿到的是新版；看不到多半还在旧缓存里 */
+try{
+  if (localStorage.getItem('sg_app_version') !== APP_VERSION){
+    localStorage.setItem('sg_app_version', APP_VERSION);
+    setTimeout(function(){ showToast('页面已更新到 ' + APP_VERSION, 4000); }, 1200);
+  }
+}catch(e){}
 
 /* —— PWA：注册 Service Worker，支持"添加到主屏幕"和断网打开 —— */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' ||
