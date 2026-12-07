@@ -1143,6 +1143,21 @@ lbCap.addEventListener('keydown', function(e){
 });
 
 /* —— 可编辑照片感想：点击灯箱下方感想区即可书写，失焦或回车保存并持久化 —— */
+/* 编辑互斥与打开手势保护：
+   1) 打开相册的触摸尾事件不得聚焦任何可编辑字段；
+   2) 相册名、照片名、感想始终只允许一个字段处于编辑状态。 */
+lb.addEventListener('focusin', function(e){
+  var target = e.target;
+  if (!target || target.getAttribute('contenteditable') !== 'true') return;
+  if (Date.now() - lastOpenAt < 1200){
+    target.blur();
+    return;
+  }
+  [lbAlbumName, lbCap, lbNote].forEach(function(el){
+    if (el && el !== target && document.activeElement === el) el.blur();
+  });
+}, true);
+
 var lbNote = document.getElementById('lb-note');
 if (lbNote){
   lbNote.addEventListener('pointerdown', function(e){ e.stopPropagation(); });
