@@ -1614,7 +1614,12 @@ lb.addEventListener('touchend', function(e){
 document.getElementById('lb-close').addEventListener('click', closeLightbox);
 document.getElementById('lb-prev').addEventListener('click', function(e){ e.stopPropagation(); if (curAlbum >= 0) switchAlbum(-1); });
 document.getElementById('lb-next').addEventListener('click', function(e){ e.stopPropagation(); if (curAlbum >= 0) switchAlbum(1); });
-lb.addEventListener('click', function(e){ if (e.target === lb) closeLightbox(); });
+lb.addEventListener('click', function(e){
+  /* Android 会在 touchend 后补发合成 click；若相册刚由 touchend 打开，
+     这个 click 可能被重新命中到新出现的灯箱背景，不能把刚打开的相册立即关掉。 */
+  if (Date.now() - lastOpenAt < 700) return;
+  if (e.target === lb) closeLightbox();
+});
 lbImg.addEventListener('click', function(e){ e.stopPropagation(); });
 /* 键盘：左右=切换相册，上下=切换照片，ESC 关闭 */
 document.addEventListener('keydown', function(e){
