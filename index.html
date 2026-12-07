@@ -1208,6 +1208,7 @@ function openAlbum(ai){
   if (ai < 0 || ai >= ALBUMS.length){ tapDiag('openAlbum rejected index=' + ai + ' albums=' + ALBUMS.length); return; }
   tapDiag('OPEN SUCCESS index=' + ai + ' name=' + (ALBUMS[ai].name || '?') + ' photos=' + ((ALBUMS[ai].photos || []).length));
   showAlbumPhoto(ai, 0);
+  lastOpenAt = Date.now(); /* 记录灯箱出现时间，屏蔽 Android 触摸后的合成 click */
   lb.classList.add('open');
   var lbStyle = window.getComputedStyle(lb), lbRect = lb.getBoundingClientRect();
   tapDiag('LB NOW class=' + lb.className + ' display=' + lbStyle.display + ' z=' + lbStyle.zIndex + ' size=' + Math.round(lbRect.width) + 'x' + Math.round(lbRect.height));
@@ -1612,6 +1613,15 @@ lb.addEventListener('touchend', function(e){
 document.getElementById('lb-close').addEventListener('click', closeLightbox);
 document.getElementById('lb-prev').addEventListener('click', function(e){ e.stopPropagation(); if (curAlbum >= 0) switchAlbum(-1); });
 document.getElementById('lb-next').addEventListener('click', function(e){ e.stopPropagation(); if (curAlbum >= 0) switchAlbum(1); });
+lb.addEventListener('click', function(e){
+  /* 捕获阶段拦截打开相册时由原始触摸补发的合成 click，
+     防止它落到刚出现的 contenteditable 感想/标题区域并自动进入编辑。 */
+  if (Date.now() - lastOpenAt < 1200){
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+}, true);
+
 lb.addEventListener('click', function(e){
   /* Android 会在 touchend 后补发合成 click；若相册刚由 touchend 打开，
      这个 click 可能被重新命中到新出现的灯箱背景，不能把刚打开的相册立即关掉。 */
