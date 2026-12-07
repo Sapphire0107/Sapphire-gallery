@@ -384,7 +384,7 @@ var RING = {
 var DUR = 20.0;
 var CAP = 142, SMALL = 22;
 var SANS = '"Helvetica Neue",Helvetica,"Inter",Arial,system-ui,"Microsoft YaHei","PingFang SC",sans-serif';
-var APP_VERSION = 'v9-tap-fix';
+var APP_VERSION = 'v10-mobile-tap-fix';
 
 /* 设备是否支持 WebP：老款 iOS / Android WebView 不认，内置照片需要回退到 jpg */
 var CAN_WEBP = (function(){
@@ -803,7 +803,7 @@ function clientToCanvas(cx, cy){
   return [sx, sy];
 }
 /* 命中检测：从最上层（最后绘制）往回找第一个包含该点的卡片 */
-function pickCard(px, py){
+function pickCard(px, py, pad){
   for (var k = hitRects.length - 1; k >= 0; k--){
     var r = hitRects[k];
     if (ALBUMS[r.i] && isSapphireId(ALBUMS[r.i].id) && !sapphireRevealed) continue;   /* 未显示的 Sapphire 卡不可点 */
@@ -816,7 +816,8 @@ function pickCard(px, py){
     var dx = px - r.ox, dy = py - r.oy;
     var u = ( d * dx - b * dy) / det;
     var v = (-cc * dx + a * dy) / det;
-    if (u >= -r.half && u <= r.half && v >= -r.half && v <= r.half) return r.i;
+    var half = r.half + (pad || 0);
+    if (u >= -half && u <= half && v >= -half && v <= half) return r.i;
   }
   return -1;
 }
@@ -853,7 +854,9 @@ cv.addEventListener('pointerdown', function(e){
   lastPointerDownAt = Date.now();
   downX = e.clientX; downY = e.clientY; downTime = Date.now(); gestureStartAt = Date.now();
   var p = clientToCanvas(e.clientX, e.clientY);
-  downHit = pickCard(p[0], p[1]);
+  downHit = pickCard(p[0], p[1], touch ? 18 * (window.devicePixelRatio || 1) : 0);
+  /* 捕获当前指针，避免手指轻微滑出 canvas 后丢失 pointerup */
+  try { cv.setPointerCapture(e.pointerId); } catch(err) {}
   /* 开始潜在拖动：先不置 dragging，等移动超过阈值再确认为拖，避免误伤单击 */
   dragStartX = dragLastX = e.clientX;
   dragStartY = e.clientY;
@@ -913,7 +916,7 @@ cv.addEventListener('touchstart', function(e){
   dragSlop = 20; tapSlop = 30;
   downX = t.clientX; downY = t.clientY; downTime = Date.now(); gestureStartAt = Date.now();
   var p = clientToCanvas(t.clientX, t.clientY);
-  downHit = pickCard(p[0], p[1]);
+  downHit = pickCard(p[0], p[1], 18 * (window.devicePixelRatio || 1));
   dragStartX = t.clientX; dragStartY = t.clientY;
   dragStartSpin = targetSpin; dragStartAxis = targetAxis;
 }, { passive: true });
@@ -937,7 +940,7 @@ function finishTap(x, y, moved, elapsed){
   if (!started) return;                    /* 没有记录到起点，不敢当成点击 */
   if (moved > tapSlop || elapsed > 800){ downHit = -1; return; }
   var hit = downHit;
-  if (hit < 0){ var p = clientToCanvas(x, y); hit = pickCard(p[0], p[1]); }
+  if (hit < 0){ var p = clientToCanvas(x, y); hit = pickCard(p[0], p[1], 14 * (window.devicePixelRatio || 1)); }
   if (hit >= 0){ lastOpenAt = Date.now(); openAlbum(hit); }
   downHit = -1;
 }
@@ -965,9 +968,9 @@ cv.addEventListener('touchend', function(e){
 cv.addEventListener('click', function(e){
   if (lb.classList.contains('open')) return;
   if (Date.now() - lastOpenAt < 900) return;       /* 刚才已经打开过，别开第二次 */
-  if (Date.now() - lastGestureEndAt < 900) return;  /* 刚有触摸手势（哪怕判成拖动），click 不再插手 */
+  /* 只有真正打开过才去重；触摸判定没命中时，允许 click 再按抬起坐标补判一次 */
   var p = clientToCanvas(e.clientX, e.clientY);
-  var hit = pickCard(p[0], p[1]);
+  var hit = pickCard(p[0], p[1], 14 * (window.devicePixelRatio || 1));
   if (hit >= 0){ lastOpenAt = Date.now(); openAlbum(hit); }
 });
 
