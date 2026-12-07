@@ -1219,6 +1219,12 @@ function openAlbum(ai){
   tapDiag('OPEN SUCCESS index=' + ai + ' name=' + (ALBUMS[ai].name || '?') + ' photos=' + ((ALBUMS[ai].photos || []).length));
   showAlbumPhoto(ai, 0);
   lb.classList.add('open');
+  var lbStyle = window.getComputedStyle(lb), lbRect = lb.getBoundingClientRect();
+  tapDiag('LB NOW class=' + lb.className + ' display=' + lbStyle.display + ' z=' + lbStyle.zIndex + ' size=' + Math.round(lbRect.width) + 'x' + Math.round(lbRect.height));
+  setTimeout(function(){
+    var st = window.getComputedStyle(lb), rc = lb.getBoundingClientRect();
+    tapDiag('LB +300ms class=' + lb.className + ' display=' + st.display + ' size=' + Math.round(rc.width) + 'x' + Math.round(rc.height));
+  }, 300);
   setHover(-1); cv.style.cursor = 'default';
   window.__pause();               /* 查看相册时暂停背景动画 */
 }
