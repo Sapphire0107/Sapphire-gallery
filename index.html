@@ -384,7 +384,7 @@ var RING = {
 var DUR = 20.0;
 var CAP = 142, SMALL = 22;
 var SANS = '"Helvetica Neue",Helvetica,"Inter",Arial,system-ui,"Microsoft YaHei","PingFang SC",sans-serif';
-var APP_VERSION = 'v11-main-album-touch-fix';
+var APP_VERSION = 'v12-touchend-capture-fallback';
 
 /* 设备是否支持 WebP：老款 iOS / Android WebView 不认，内置照片需要回退到 jpg */
 var CAN_WEBP = (function(){
@@ -978,7 +978,17 @@ cv.addEventListener('touchend', function(e){
             Date.now() - gestureStartAt);
 }, { passive: true });
 
-/* 兜底 2：如果连 touchend 都没给出来，最后还有 click */
+/* 额外兜底：部分 Android WebView/浏览器在指针捕获后，不会把 touchend 正常派发到 canvas。
+   在 window 捕获阶段接管一次；finishTap 内部会清空 gestureStartAt，避免重复打开。 */
+window.addEventListener('touchend', function(e){
+  var t = e.changedTouches && e.changedTouches[0];
+  if (!t || !gestureStartAt || lb.classList.contains('open')) return;
+  finishTap(t.clientX, t.clientY,
+            Math.abs(t.clientX - downX) + Math.abs(t.clientY - downY),
+            Date.now() - gestureStartAt);
+}, { passive: true, capture: true });
+
+/* 兜底 2：如果触摸事件没有完成判定，最后还有 click */
 cv.addEventListener('click', function(e){
   if (lb.classList.contains('open')) return;
   if (Date.now() - lastOpenAt < 900) return;       /* 刚才已经打开过，别开第二次 */
