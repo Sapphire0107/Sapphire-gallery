@@ -356,6 +356,19 @@ var SAPPHIRE = [];              /* Sapphire 相册集（24 张照片相册，独
 var USER_ALBUMS = [];           /* 主环相册集（24 个空相册，与 Sapphire 无关） */
 function isSapphireId(id){ return String(id || '').indexOf('default-sapphire-') === 0; }
 
+/* 临时点击诊断：只记录事件与命中结果，不改变原有点击判定 */
+var tapDiagLines = [];
+var tapDiagPanel = document.createElement('div');
+tapDiagPanel.id = 'tap-diagnostic';
+tapDiagPanel.style.cssText = 'position:fixed;left:8px;top:8px;z-index:10000;max-width:calc(100vw - 16px);padding:8px 10px;border:1px solid rgba(130,190,255,.45);border-radius:8px;background:rgba(0,0,0,.82);color:#d9eaff;font:12px/1.5 monospace;white-space:pre-wrap;pointer-events:none;overflow-wrap:anywhere;';
+tapDiagPanel.textContent = '点击诊断已开启：请点一次普通相册卡片';
+document.body.appendChild(tapDiagPanel);
+function tapDiag(msg){
+  tapDiagLines.push(new Date().toLocaleTimeString() + ' ' + msg);
+  if (tapDiagLines.length > 7) tapDiagLines.shift();
+  tapDiagPanel.textContent = '点击诊断（试点一次主相册）\\n' + tapDiagLines.join('\\n');
+}
+
 /* 超大标题文案（可改成你的名字 / 相册名） */
 var HEAD = [
   { s:'MY PHOTO GALLERY', top:930,  w:1370, fill:'#d0d0d0' },
@@ -861,6 +874,7 @@ cv.addEventListener('pointerdown', function(e){
   downX = e.clientX; downY = e.clientY; downTime = Date.now(); gestureStartAt = Date.now();
   var p = clientToCanvas(e.clientX, e.clientY);
   downHit = touch ? pickCardTouch(p[0], p[1]) : pickCard(p[0], p[1]);
+  tapDiag('pointerdown type=' + e.pointerType + ' hit=' + downHit + ' rects=' + hitRects.length + ' albums=' + ALBUMS.length);
   /* 捕获当前指针，避免手指轻微滑出 canvas 后丢失 pointerup */
   try { cv.setPointerCapture(e.pointerId); } catch(err) {}
   /* 开始潜在拖动：先不置 dragging，等移动超过阈值再确认为拖，避免误伤单击 */
@@ -923,6 +937,7 @@ cv.addEventListener('touchstart', function(e){
   downX = t.clientX; downY = t.clientY; downTime = Date.now(); gestureStartAt = Date.now();
   var p = clientToCanvas(t.clientX, t.clientY);
   downHit = pickCardTouch(p[0], p[1]);
+  tapDiag('touchstart hit=' + downHit + ' rects=' + hitRects.length + ' albums=' + ALBUMS.length);
   dragStartX = t.clientX; dragStartY = t.clientY;
   dragStartSpin = targetSpin; dragStartAxis = targetAxis;
 }, { passive: true });
@@ -950,6 +965,7 @@ function finishTap(x, y, moved, elapsed){
   var p = clientToCanvas(x, y);
   var releaseHit = pickCardTouch(p[0], p[1]);
   var hit = releaseHit >= 0 ? releaseHit : downHit;
+  tapDiag('finishTap moved=' + Math.round(moved) + 'ms=' + elapsed + ' release=' + releaseHit + ' down=' + downHit + ' chosen=' + hit);
   if (hit >= 0){ lastOpenAt = Date.now(); openAlbum(hit); }
   downHit = -1;
 }
@@ -961,6 +977,7 @@ cv.addEventListener('click', function(e){
   if (Date.now() - lastOpenAt < 700) return;
   var p = clientToCanvas(e.clientX, e.clientY);
   var hit = pickCardTouch(p[0], p[1]);
+  tapDiag('click#1 hit=' + hit + ' rects=' + hitRects.length);
   if (hit >= 0){ lastOpenAt = Date.now(); openAlbum(hit); }
 });
 
@@ -1000,6 +1017,7 @@ cv.addEventListener('click', function(e){
   /* 只有真正打开过才去重；触摸判定没命中时，允许 click 再按抬起坐标补判一次 */
   var p = clientToCanvas(e.clientX, e.clientY);
   var hit = pickCardTouch(p[0], p[1]);
+  tapDiag('click#2 hit=' + hit + ' rects=' + hitRects.length);
   if (hit >= 0){ lastOpenAt = Date.now(); openAlbum(hit); }
 });
 
@@ -1197,7 +1215,8 @@ function showAlbumPhoto(ai, pi){
   syncStrip(ai, curPhoto);
 }
 function openAlbum(ai){
-  if (ai < 0 || ai >= ALBUMS.length) return;
+  if (ai < 0 || ai >= ALBUMS.length){ tapDiag('openAlbum rejected index=' + ai + ' albums=' + ALBUMS.length); return; }
+  tapDiag('OPEN SUCCESS index=' + ai + ' name=' + (ALBUMS[ai].name || '?') + ' photos=' + ((ALBUMS[ai].photos || []).length));
   showAlbumPhoto(ai, 0);
   lb.classList.add('open');
   setHover(-1); cv.style.cursor = 'default';
