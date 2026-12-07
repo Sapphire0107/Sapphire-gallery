@@ -384,7 +384,7 @@ var RING = {
 var DUR = 20.0;
 var CAP = 142, SMALL = 22;
 var SANS = '"Helvetica Neue",Helvetica,"Inter",Arial,system-ui,"Microsoft YaHei","PingFang SC",sans-serif';
-var APP_VERSION = 'v14-release-hit-click-fallback';
+var APP_VERSION = 'v15-seed-empty-albums';
 
 /* 设备是否支持 WebP：老款 iOS / Android WebView 不认，内置照片需要回退到 jpg */
 var CAN_WEBP = (function(){
@@ -1708,7 +1708,8 @@ function normalizeAlbum(a){
     id: String(a.id || ''),
     name: String(a.name || '未命名相册'),
     photos: [],
-    createdAt: albumCreatedAt(a)
+    createdAt: albumCreatedAt(a),
+    demoSeeded: !!a.demoSeeded
   };
   var arr = Array.isArray(a.photos) ? a.photos : [];
   for (var i = 0; i < arr.length; i++){
@@ -1718,6 +1719,7 @@ function normalizeAlbum(a){
     if (typeof src !== 'string' || !src) continue;
     out.photos.push({
       src: src,
+      thumb: (p && typeof p === 'object' && p.thumb) ? String(p.thumb) : '',
       name: String((p && p.name) || '照片'),
       note: String((p && p.note) || '')
     });
@@ -2034,12 +2036,17 @@ function checkStorageUsage(){
   }).catch(function(){});
 }
 
-/* 首次打开默认相册：主环为 24 个空相册（与 Sapphire 相册集无关） */
+/* 首次打开默认相册：使用 Sapphire 内置照片作为演示初始图，用户可随时删除或替换 */
 function defaultUserAlbums(){
-  var out = [], now = Date.now();
+  var out = [], now = Date.now(), seeds = sapphireAlbums();
   for (var i = 0; i < 24; i++){
     /* id 用 uid()：两个标签页同时首次打开也不会生成同样的 id 互相覆盖 */
-    out.push({ id: uid('a'), name: '相册 ' + (i + 1), photos: [], createdAt: now + i });
+    var p = seeds[i % seeds.length].photos[0];
+    out.push({
+      id: uid('a'), name: '相册 ' + (i + 1),
+      photos: [{ src:p.src, thumb:p.thumb, name:'初始照片 ' + (i + 1), note:'' }],
+      demoSeeded: true, createdAt: now + i
+    });
   }
   return out;
 }
@@ -2526,8 +2533,18 @@ function bootFromRecords(recs){
     return alb;
   });
 
-  /* —— 主环：用户的个人相册。置顶的排最前，其余按创建时间 —— */
+  /* —— 主环：用户的个人相册。已有照片保持原样；没有照片的旧空相册只初始化一次 —— */
   userRecs.sort(albumOrderCompare);
+  var userSeeds = sapphireAlbums();
+  for (var si = 0; si < userRecs.length; si++){
+    var ua = userRecs[si];
+    if ((!ua.photos || !ua.photos.length) && !ua.demoSeeded){
+      var seed = userSeeds[si % userSeeds.length].photos[0];
+      ua.photos = [{ src:seed.src, thumb:seed.thumb, name:'初始照片 ' + (si + 1), note:'' }];
+      ua.demoSeeded = true;
+      dirty.push(ua);
+    }
+  }
   ALBUMS = userRecs;
 
   var created = [];
@@ -2545,7 +2562,13 @@ function bootFromRecords(recs){
     var now = Date.now(), k = 0;
     while (ALBUMS.length < 24){
       maxNo++;
-      var add = { id: uid('a'), name: '相册 ' + maxNo, photos: [], createdAt: now + (k++) };
+      var seedSet = sapphireAlbums();
+      var seedPhoto = seedSet[(maxNo - 1) % seedSet.length].photos[0];
+      var add = {
+        id: uid('a'), name: '相册 ' + maxNo,
+        photos: [{ src:seedPhoto.src, thumb:seedPhoto.thumb, name:'初始照片 ' + maxNo, note:'' }],
+        demoSeeded: true, createdAt: now + (k++)
+      };
       ALBUMS.push(add);
       created.push(add);
     }
