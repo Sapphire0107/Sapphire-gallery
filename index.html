@@ -384,7 +384,7 @@ var RING = {
 var DUR = 20.0;
 var CAP = 142, SMALL = 22;
 var SANS = '"Helvetica Neue",Helvetica,"Inter",Arial,system-ui,"Microsoft YaHei","PingFang SC",sans-serif';
-var APP_VERSION = 'v10-mobile-tap-fix';
+var APP_VERSION = 'v11-main-album-touch-fix';
 
 /* 设备是否支持 WebP：老款 iOS / Android WebView 不认，内置照片需要回退到 jpg */
 var CAN_WEBP = (function(){
@@ -821,6 +821,20 @@ function pickCard(px, py, pad){
   }
   return -1;
 }
+/* 主相册通常有 24 张卡片，手机上每张卡片的投影尺寸更小。
+   精确四边形未命中时，触屏再按卡片中心做一次近邻命中，半径按 CSS 像素计算。 */
+function pickCardTouch(px, py){
+  var hit = pickCard(px, py, 18 * (window.devicePixelRatio || 1));
+  if (hit >= 0) return hit;
+  var radius = 48 * (window.devicePixelRatio || 1), best = radius * radius, bestHit = -1;
+  for (var k = hitRects.length - 1; k >= 0; k--){
+    var r = hitRects[k];
+    if (!ALBUMS[r.i] || (isSapphireId(ALBUMS[r.i].id) && !sapphireRevealed)) continue;
+    var dx = px - r.ox, dy = py - r.oy, d2 = dx*dx + dy*dy;
+    if (d2 <= best){ best = d2; bestHit = r.i; }
+  }
+  return bestHit;
+}
 
 /* =============== 灯箱 = 相册浏览器：点击环上相册卡片进入，浏览相册内多张照片 =============== */
 var lb = document.getElementById('lightbox');
@@ -854,7 +868,7 @@ cv.addEventListener('pointerdown', function(e){
   lastPointerDownAt = Date.now();
   downX = e.clientX; downY = e.clientY; downTime = Date.now(); gestureStartAt = Date.now();
   var p = clientToCanvas(e.clientX, e.clientY);
-  downHit = pickCard(p[0], p[1], touch ? 18 * (window.devicePixelRatio || 1) : 0);
+  downHit = touch ? pickCardTouch(p[0], p[1]) : pickCard(p[0], p[1]);
   /* 捕获当前指针，避免手指轻微滑出 canvas 后丢失 pointerup */
   try { cv.setPointerCapture(e.pointerId); } catch(err) {}
   /* 开始潜在拖动：先不置 dragging，等移动超过阈值再确认为拖，避免误伤单击 */
@@ -916,7 +930,7 @@ cv.addEventListener('touchstart', function(e){
   dragSlop = 20; tapSlop = 30;
   downX = t.clientX; downY = t.clientY; downTime = Date.now(); gestureStartAt = Date.now();
   var p = clientToCanvas(t.clientX, t.clientY);
-  downHit = pickCard(p[0], p[1], 18 * (window.devicePixelRatio || 1));
+  downHit = pickCardTouch(p[0], p[1]);
   dragStartX = t.clientX; dragStartY = t.clientY;
   dragStartSpin = targetSpin; dragStartAxis = targetAxis;
 }, { passive: true });
@@ -940,7 +954,7 @@ function finishTap(x, y, moved, elapsed){
   if (!started) return;                    /* 没有记录到起点，不敢当成点击 */
   if (moved > tapSlop || elapsed > 800){ downHit = -1; return; }
   var hit = downHit;
-  if (hit < 0){ var p = clientToCanvas(x, y); hit = pickCard(p[0], p[1], 14 * (window.devicePixelRatio || 1)); }
+  if (hit < 0){ var p = clientToCanvas(x, y); hit = pickCardTouch(p[0], p[1]); }
   if (hit >= 0){ lastOpenAt = Date.now(); openAlbum(hit); }
   downHit = -1;
 }
@@ -970,7 +984,7 @@ cv.addEventListener('click', function(e){
   if (Date.now() - lastOpenAt < 900) return;       /* 刚才已经打开过，别开第二次 */
   /* 只有真正打开过才去重；触摸判定没命中时，允许 click 再按抬起坐标补判一次 */
   var p = clientToCanvas(e.clientX, e.clientY);
-  var hit = pickCard(p[0], p[1], 14 * (window.devicePixelRatio || 1));
+  var hit = pickCardTouch(p[0], p[1]);
   if (hit >= 0){ lastOpenAt = Date.now(); openAlbum(hit); }
 });
 
