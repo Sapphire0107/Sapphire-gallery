@@ -1146,6 +1146,17 @@ lbCap.addEventListener('keydown', function(e){
 /* 编辑互斥与打开手势保护：
    1) 打开相册的触摸尾事件不得聚焦任何可编辑字段；
    2) 相册名、照片名、感想始终只允许一个字段处于编辑状态。 */
+/* 在 pointerdown 捕获阶段阻止打开手势落到可编辑字段；
+   focusin 作为键盘/辅助技术触发焦点的第二道保护。 */
+lb.addEventListener('pointerdown', function(e){
+  var target = e.target;
+  if (Date.now() - lastOpenAt < 1200 && target &&
+      target.getAttribute && target.getAttribute('contenteditable') === 'true'){
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+}, true);
+
 lb.addEventListener('focusin', function(e){
   var target = e.target;
   if (!target || target.getAttribute('contenteditable') !== 'true') return;
