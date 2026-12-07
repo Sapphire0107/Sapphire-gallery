@@ -1230,6 +1230,14 @@ function openAlbum(ai){
 }
 function openLightbox(ai){ openAlbum(ai); }   /* 兼容别名 */
 function closeLightbox(){
+  /* 防止 Android 在打开相册的同一轮触摸手势中，把合成 click/残留事件
+     误判为关闭操作。统一在关闭入口拦截，而不只依赖背景 click 监听器。 */
+  var sinceOpen = Date.now() - lastOpenAt;
+  if (lastOpenAt && sinceOpen >= 0 && sinceOpen < 1200){
+    tapDiag('CLOSE BLOCKED sinceOpen=' + sinceOpen + 'ms');
+    return;
+  }
+  tapDiag('CLOSE EXECUTED sinceOpen=' + sinceOpen + 'ms');
   lb.classList.remove('open');
   curAlbum = -1; curPhoto = 0;
   stopSlide();
