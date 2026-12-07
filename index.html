@@ -356,18 +356,8 @@ var SAPPHIRE = [];              /* Sapphire 相册集（24 张照片相册，独
 var USER_ALBUMS = [];           /* 主环相册集（24 个空相册，与 Sapphire 无关） */
 function isSapphireId(id){ return String(id || '').indexOf('default-sapphire-') === 0; }
 
-/* 临时点击诊断：只记录事件与命中结果，不改变原有点击判定 */
-var tapDiagLines = [];
-var tapDiagPanel = document.createElement('div');
-tapDiagPanel.id = 'tap-diagnostic';
-tapDiagPanel.style.cssText = 'position:fixed;left:8px;top:8px;z-index:10000;max-width:calc(100vw - 16px);padding:8px 10px;border:1px solid rgba(130,190,255,.45);border-radius:8px;background:rgba(0,0,0,.82);color:#d9eaff;font:12px/1.5 monospace;white-space:pre-wrap;pointer-events:none;overflow-wrap:anywhere;';
-tapDiagPanel.textContent = '点击诊断已开启：请点一次普通相册卡片';
-document.body.appendChild(tapDiagPanel);
-function tapDiag(msg){
-  tapDiagLines.push(new Date().toLocaleTimeString() + ' ' + msg);
-  if (tapDiagLines.length > 7) tapDiagLines.shift();
-  tapDiagPanel.textContent = '点击诊断（试点一次主相册）\\n' + tapDiagLines.join('\\n');
-}
+/* 点击诊断已关闭：保留空函数以兼容现有事件调用，不再创建面板或记录日志 */
+function tapDiag(msg){}
 
 /* 超大标题文案（可改成你的名字 / 相册名） */
 var HEAD = [
