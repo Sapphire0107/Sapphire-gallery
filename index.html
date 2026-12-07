@@ -384,7 +384,7 @@ var RING = {
 var DUR = 20.0;
 var CAP = 142, SMALL = 22;
 var SANS = '"Helvetica Neue",Helvetica,"Inter",Arial,system-ui,"Microsoft YaHei","PingFang SC",sans-serif';
-var APP_VERSION = 'v12-touchend-capture-fallback';
+var APP_VERSION = 'v13-zoom-aware-hit-test';
 
 /* 设备是否支持 WebP：老款 iOS / Android WebView 不认，内置照片需要回退到 jpg */
 var CAN_WEBP = (function(){
@@ -821,19 +821,11 @@ function pickCard(px, py, pad){
   }
   return -1;
 }
-/* 主相册通常有 24 张卡片，手机上每张卡片的投影尺寸更小。
-   精确四边形未命中时，触屏再按卡片中心做一次近邻命中，半径按 CSS 像素计算。 */
+/* 触屏命中与鼠标使用同一套投影四边形。
+   pad 是卡片纹理坐标中的边缘容差，因此命中范围随 RING.zoom 和透视投影同步缩放；
+   不再使用固定 CSS 像素的“卡片中心近邻”兜底，避免缩放后仍在旧中心区域误判。 */
 function pickCardTouch(px, py){
-  var hit = pickCard(px, py, 18 * (window.devicePixelRatio || 1));
-  if (hit >= 0) return hit;
-  var radius = 48 * (window.devicePixelRatio || 1), best = radius * radius, bestHit = -1;
-  for (var k = hitRects.length - 1; k >= 0; k--){
-    var r = hitRects[k];
-    if (!ALBUMS[r.i] || (isSapphireId(ALBUMS[r.i].id) && !sapphireRevealed)) continue;
-    var dx = px - r.ox, dy = py - r.oy, d2 = dx*dx + dy*dy;
-    if (d2 <= best){ best = d2; bestHit = r.i; }
-  }
-  return bestHit;
+  return pickCard(px, py, TS * 0.045);
 }
 
 /* =============== 灯箱 = 相册浏览器：点击环上相册卡片进入，浏览相册内多张照片 =============== */
