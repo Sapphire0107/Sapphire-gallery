@@ -384,7 +384,7 @@ var RING = {
 var DUR = 20.0;
 var CAP = 142, SMALL = 22;
 var SANS = '"Helvetica Neue",Helvetica,"Inter",Arial,system-ui,"Microsoft YaHei","PingFang SC",sans-serif';
-var APP_VERSION = 'v13-zoom-aware-hit-test';
+var APP_VERSION = 'v14-release-hit-click-fallback';
 
 /* 设备是否支持 WebP：老款 iOS / Android WebView 不认，内置照片需要回退到 jpg */
 var CAN_WEBP = (function(){
@@ -945,11 +945,24 @@ function finishTap(x, y, moved, elapsed){
   if (lb.classList.contains('open')){ downHit = -1; return; }
   if (!started) return;                    /* 没有记录到起点，不敢当成点击 */
   if (moved > tapSlop || elapsed > 800){ downHit = -1; return; }
-  var hit = downHit;
-  if (hit < 0){ var p = clientToCanvas(x, y); hit = pickCardTouch(p[0], p[1]); }
+  /* 以抬起位置重新命中当前帧的卡片，避免动画/缩放期间 downHit 指向旧位置；
+     若手指轻微滑出卡片，再回退到按下时锁定的卡片。 */
+  var p = clientToCanvas(x, y);
+  var releaseHit = pickCardTouch(p[0], p[1]);
+  var hit = releaseHit >= 0 ? releaseHit : downHit;
   if (hit >= 0){ lastOpenAt = Date.now(); openAlbum(hit); }
   downHit = -1;
 }
+
+/* 兼容部分 Android 浏览器未正常派发 pointerup/touchend 的情况：
+   使用浏览器最终 click 坐标再命中一次；若前面的通道已打开，则短时间内抑制重复触发。 */
+cv.addEventListener('click', function(e){
+  if (lb.classList.contains('open')) return;
+  if (Date.now() - lastOpenAt < 700) return;
+  var p = clientToCanvas(e.clientX, e.clientY);
+  var hit = pickCardTouch(p[0], p[1]);
+  if (hit >= 0){ lastOpenAt = Date.now(); openAlbum(hit); }
+});
 
 /* 微信 X5 等内核里，pointer 事件偶尔给出 (0,0) 或直接 pointercancel，
    所以 pointer 通道只作为"锦上添花"，真正的判定交给 touch 通道。 */
