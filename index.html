@@ -542,10 +542,12 @@ function spawnMeteor(){
     x: W * (0.35 + r() * 0.7),
     y: H * (-0.05 + r() * 0.55),
     ang: (150 + r() * 45) * Math.PI / 180,   /* dx<0, dy>0 -> 向左下 */
-    speed: diag * (0.28 + r() * 0.34),
-    len: diag * (0.13 + r() * 0.18),
+    curve: (r() - 0.5) * 0.55,               /* 轻微弧线：轨迹不再是死板直线 */
+    speed: diag * (0.30 + r() * 0.36),
+    len: diag * (0.16 + r() * 0.20),
+    trail: [],                               /* 历史轨迹点（由近到远） */
     life: 0,
-    ttl: 0.65 + r() * 0.6
+    ttl: 0.85 + r() * 0.7
   });
 }
 
@@ -559,8 +561,13 @@ function updateMeteors(dt){
   for (var i = bg.meteors.length - 1; i >= 0; i--){
     var m = bg.meteors[i];
     m.life += dt;
+    m.ang += m.curve * dt;                    /* 缓慢转弯，形成自然弧度 */
     m.x += Math.cos(m.ang) * m.speed * dt;
     m.y += Math.sin(m.ang) * m.speed * dt;
+    /* 记录轨迹点（限制长度，尾部自然收窄） */
+    m.trail.unshift({ x: m.x, y: m.y });
+    var maxPts = Math.max(10, Math.round(m.len / (m.speed * dt + 1e-4) * 0.55));
+    if (m.trail.length > Math.min(28, maxPts)) m.trail.pop();
     if (m.life >= m.ttl || m.x < -m.len || m.y > H + m.len){
       bg.meteors.splice(i, 1);
     }
@@ -582,31 +589,51 @@ function drawBackground(t, dt){
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   }
 
-    /* 流星：发光头 + 渐隐尾迹（头在运动方向前缘，对齐参考图） */
+    /* 流星：沿历史轨迹绘制锥形渐隐尾迹（宽细渐变 + 加色发光），轨迹带自然弧度 */
   updateMeteors(dt);
+  if (!bg.meteorGlow){
+    /* 预渲染头部光晕贴图，避免逐帧 shadowBlur 的昂贵开销 */
+    var gs = document.createElement('canvas'); gs.width = gs.height = 64;
+    var gx = gs.getContext('2d');
+    var rg = gx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    rg.addColorStop(0.0, 'rgba(255,255,255,1)');
+    rg.addColorStop(0.25, 'rgba(220,235,255,0.85)');
+    rg.addColorStop(0.60, 'rgba(160,195,255,0.28)');
+    rg.addColorStop(1.0, 'rgba(120,150,255,0)');
+    gx.fillStyle = rg; gx.fillRect(0, 0, 64, 64);
+    bg.meteorGlow = gs;
+  }
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = 'round';
   for (var j = 0; j < bg.meteors.length; j++){
     var m = bg.meteors[j];
     var p = m.life / m.ttl;
-    var fade = Math.sin(Math.PI * Math.min(p, 1));   /* 淡入淡出 */
-    var tx = m.x - Math.cos(m.ang) * m.len;
-    var ty = m.y - Math.sin(m.ang) * m.len;
-    var lg = ctx.createLinearGradient(m.x, m.y, tx, ty);
-    lg.addColorStop(0.00, 'rgba(255,255,255,' + (0.95 * fade) + ')');
-    lg.addColorStop(0.18, 'rgba(190,220,255,' + (0.70 * fade) + ')');
-    lg.addColorStop(1.00, 'rgba(120,150,255,0)');
-    ctx.save();
-    ctx.strokeStyle = lg;
-    ctx.lineWidth = Math.max(1, W * 0.0016);
-    ctx.lineCap = 'round';
-    ctx.shadowColor = 'rgba(180,215,255,' + (0.9 * fade) + ')';
-    ctx.shadowBlur = 16 * K + 6;
-    ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(m.x, m.y); ctx.stroke();
-    /* 头部亮点 */
-    ctx.fillStyle = 'rgba(255,255,255,' + (0.95 * fade) + ')';
-    ctx.shadowBlur = 22 * K + 8;
-    ctx.beginPath(); ctx.arc(m.x, m.y, Math.max(1.4, W * 0.0022), 0, 6.283); ctx.fill();
-    ctx.restore();
+    var fade = Math.sin(Math.PI * Math.min(p, 1));          /* 整体淡入淡出 */
+    var tr = m.trail;
+    if (tr.length < 2) continue;
+    var baseW = Math.max(1.2, W * 0.0022);
+    /* 尾迹：从头部向尾部逐段变细变淡，形成锥形拖尾 */
+    for (var k = 0; k < tr.length - 1; k++){
+      var a = tr[k], b = tr[k + 1];
+      var q = k / (tr.length - 1);                          /* 0=头部 1=尾部 */
+      var alpha = fade * Math.pow(1 - q, 1.6) * 0.85;
+      ctx.strokeStyle = 'rgba(' + (190 + Math.round(60 * (1 - q))) + ',' +
+                        (215 + Math.round(40 * (1 - q))) + ',255,' + alpha.toFixed(3) + ')';
+      ctx.lineWidth = Math.max(0.6, baseW * Math.pow(1 - q, 1.15));
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    }
+    /* 头部光晕 */
+    var hs = Math.max(8, W * 0.013 * (0.8 + 0.4 * fade));
+    ctx.globalAlpha = Math.min(1, fade * 1.1);
+    ctx.drawImage(bg.meteorGlow, m.x - hs / 2, m.y - hs / 2, hs, hs);
+    /* 头心亮点 */
+    ctx.globalAlpha = fade;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(m.x, m.y, Math.max(1.2, W * 0.0018), 0, 6.283); ctx.fill();
+    ctx.globalAlpha = 1;
   }
+  ctx.restore();
 }
 
 /* ---- 椭圆环几何 ---- */
