@@ -25,7 +25,7 @@
 - **初始化**：右下角「↺ 初始化」一键清空个人相册中的照片与感想（相册数量与名称保留；内置 Sapphire 相册不受影响）；清空前会自动写还原点
 
 ### 背景音乐
-- 右上角喇叭按钮开关背景音乐（`music/bgm2.mp3`，循环播放，音量 0.45，淡入淡出）
+- 右上角喇叭按钮开关背景音乐（《I Miss You Baby (Silver Pines version)》前 2 分 30 秒，循环播放，音量 0.45，淡入淡出）
 - **打开即自动播放**：页面加载时尝试直接播放；被浏览器拦截时，在用户第一次点击/触摸/按键后自动开始
 - 右上角喇叭按钮可随时暂停 / 继续
 - 音频 `preload="none"`，不点就不下载，不影响首屏速度
@@ -70,7 +70,7 @@ python -m http.server 8000
 ├── manifest.json # PWA 清单（可安装到主屏幕）
 ├── sw.js         # Service Worker（离线缓存）
 ├── icons/        # PWA 图标 192 / 512
-├── music/        # 背景音乐（bgm2.mp3）
+├── music/        # 背景音乐（bgm2.mp3，前 2 分 30 秒）
 ├── photos/       # Sapphire 内置照片（WebP，灯箱用 2000px；原 JPG 保留未删）
 │   └── thumbs/   # 512px 缩略图（环上卡片用）
 └── README.md
