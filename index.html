@@ -410,7 +410,7 @@ var RING = {
 var DUR = 20.0;
 var CAP = 142, SMALL = 22;
 var SANS = '"Helvetica Neue",Helvetica,"Inter",Arial,system-ui,"Microsoft YaHei","PingFang SC",sans-serif';
-var APP_VERSION = 'v21-meteor-slow';
+var APP_VERSION = 'v22-meteor-faster';
 
 /* 设备是否支持 WebP：老款 iOS / Android WebView 不认，内置照片需要回退到 jpg */
 var CAN_WEBP = (function(){
@@ -582,8 +582,8 @@ function spawnMeteor(){
     y: -H * 0.10 + r() * room,
     ang: (118 + r() * 44) * Math.PI / 180,   /* 固定朝左下：dx<0, dy>0 */
     curve: (r() - 0.5) * 0.18,               /* 轻微弧线，且不会偏转到其他方向 */
-    /* 速度约为原来的 1/3：从容划过，而不是"刷"一下 */
-    speed: diag * (0.085 + r() * 0.075),
+    /* 速度：从容掠过，但比上一版快约 45% */
+    speed: diag * (0.125 + r() * 0.11),
     len: diag * (0.16 + r() * 0.20),
     trail: [],                               /* 历史轨迹点（由近到远） */
     life: 0,
