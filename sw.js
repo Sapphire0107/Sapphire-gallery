@@ -3,7 +3,7 @@
    - 页面导航（HTML）走"网络优先"，保证改了页面能立刻看到；断网时回落到缓存
    - 静态资源（照片、缩略图、图标）走"缓存优先"，第二次打开秒开、可离线
 */
-const CACHE = 'sapphire-gallery-v6';
+const CACHE = 'sapphire-gallery-v7';
 const PRECACHE = ['./', './index.html', './manifest.json', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {

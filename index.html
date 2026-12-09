@@ -585,7 +585,22 @@ function drawBackground(t, dt){
   if (bgImg.complete && bgImg.naturalWidth){
     var ir = bgImg.naturalWidth / bgImg.naturalHeight, cr = W / H, dw, dh;
     if (ir > cr){ dh = H; dw = H * ir; } else { dw = W; dh = W / ir; }
-    ctx.drawImage(bgImg, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    /* 动态背景：缓慢呼吸缩放 + 缓慢漂移（Ken Burns），叠加鼠标轻微视差 */
+    var breathe = 1.075 + Math.sin(t * 0.05) * 0.022;          /* 缩放 1.053~1.097 */
+    var driftX = Math.sin(t * 0.021) * W * 0.014 + Math.sin(t * 0.009) * W * 0.008;
+    var driftY = Math.cos(t * 0.017) * H * 0.012;
+    if (hasMouse && mouseX !== null){
+      driftX += (mouseX - 0.5) * W * 0.018;                    /* 鼠标视差 */
+      driftY += (mouseY !== null ? (mouseY - 0.5) : 0) * H * 0.012;
+    }
+    var cw = dw * breathe, ch = dh * breathe;
+    ctx.drawImage(bgImg, (W - cw) / 2 + driftX, (H - ch) / 2 + driftY, cw, ch);
+    /* 极缓慢的光线呼吸：让星空有"活"的感觉 */
+    var glow = 0.5 + 0.5 * Math.sin(t * 0.12);
+    var vg2 = ctx.createRadialGradient(W * 0.62, H * 0.30, 0, W * 0.62, H * 0.30, Math.max(W, H) * 0.75);
+    vg2.addColorStop(0, 'rgba(120,150,255,' + (0.030 + 0.022 * glow).toFixed(3) + ')');
+    vg2.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = vg2; ctx.fillRect(0, 0, W, H);
     /* 轻微压暗，保证前景卡片与流星清晰 */
     ctx.fillStyle = 'rgba(2,3,10,0.22)'; ctx.fillRect(0, 0, W, H);
   } else {
@@ -757,6 +772,7 @@ function drawTile(i, psi){
 
 /* 鼠标交互：指针在画面上时照片环跟随鼠标 X；悬停到卡片时自动减速停住并高亮 */
 var mouseX = null;         /* 0..1 横向位置，用于跟手旋转 */
+var mouseY = null;         /* 0..1 纵向位置，用于背景视差 */
 var mCvX = 0, mCvY = 0;    /* 鼠标在画布设备坐标系中的位置（用于命中检测） */
 var hasMouse = false;      /* 鼠标是否位于画布上方 */
 var hoverIdx = -1;         /* 当前被悬停高亮的卡片下标，-1 表示无 */
@@ -767,11 +783,12 @@ var spinVel = 0;           /* 当前角速度(rad/s)，用于悬停时的惯性�
 window.addEventListener('mousemove', function(e){
   hasMouse = true;
   mouseX = e.clientX / window.innerWidth;
+  mouseY = e.clientY / window.innerHeight;
   var p = clientToCanvas(e.clientX, e.clientY); mCvX = p[0]; mCvY = p[1];
   /* 只读保护时保留顶部提示条，别把"数据安全警告"跟着提示一起藏掉 */
   if (!storageBlocked){ var tp=document.getElementById('tip'); if(tp) tp.classList.add('hide'); }
 });
-window.addEventListener('mouseleave', function(){ hasMouse = false; mouseX = null; setHover(-1); });
+window.addEventListener('mouseleave', function(){ hasMouse = false; mouseX = null; mouseY = null; setHover(-1); });
 
 /* 切换悬停目标：更新高亮下标并联动光标样式 */
 function setHover(idx){
