@@ -410,7 +410,7 @@ var RING = {
 var DUR = 20.0;
 var CAP = 142, SMALL = 22;
 var SANS = '"Helvetica Neue",Helvetica,"Inter",Arial,system-ui,"Microsoft YaHei","PingFang SC",sans-serif';
-var APP_VERSION = 'v20-bgm-2m30';
+var APP_VERSION = 'v21-meteor-slow';
 
 /* 设备是否支持 WebP：老款 iOS / Android WebView 不认，内置照片需要回退到 jpg */
 var CAN_WEBP = (function(){
@@ -534,20 +534,60 @@ function initStars(){
   }
 }
 
+/* 流星活动范围：从背景图里识别"天空 / 陆地"的分界（逐列采样）。
+   背景图会呼吸缩放 + 漂移，所以每帧记录实际绘制位置，按当前变换换算。 */
+function buildHorizon(){
+  if (!(bgImg.complete && bgImg.naturalWidth)) return;
+  var SW = 96, SH = 96;
+  var c = mkc(SW, SH), x = c.getContext('2d');
+  var ir = bgImg.naturalWidth / bgImg.naturalHeight, cr = SW / SH, dw, dh;
+  if (ir > cr){ dh = SH; dw = SH * ir; } else { dw = SW; dh = SW / ir; }
+  x.drawImage(bgImg, (SW - dw) / 2, (SH - dh) / 2, dw, dh);
+  var data = x.getImageData(0, 0, SW, SH).data;
+  var hor = new Array(SW);
+  for (var i = 0; i < SW; i++){
+    var h = 1;
+    for (var row = SH - 1; row >= 0; row--){
+      var p = (row * SW + i) * 4;
+      var lum = 0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2];
+      if (lum > 58){ h = row / SH; break; }   /* 从下往上第一个"不够暗"的点 = 地平线 */
+      h = row / SH;
+    }
+    hor[i] = h;
+  }
+  bg.horizon = hor;
+}
+
+/* 取当前画面某条竖线上的"天空下边界"（像素） */
+function meteorFloorY(px){
+  var v = bg.view;
+  if (!bg.horizon || !v) return H * 0.62;
+  var n = bg.horizon.length;
+  var fx = Math.max(0, Math.min(1, (px - v.l) / Math.max(1, v.w)));
+  var f = fx * (n - 1);
+  var i0 = Math.floor(f), i1 = Math.min(n - 1, i0 + 1), fr = f - i0;
+  var hv = bg.horizon[i0] * (1 - fr) + bg.horizon[i1] * fr;
+  return v.t + hv * v.h - H * 0.02;      /* 留 2% 安全边距，别贴着树梢 */
+}
+
 /* 生成一条流星：从右上半区向左下斜掠（对齐参考图走向） */
 function spawnMeteor(){
   var r = Math.random;
   var diag = Math.max(W, H);
+  var x = W * (0.35 + r() * 0.7);
+  var floor = meteorFloorY(x);
+  var room = Math.max(H * 0.14, floor + H * 0.10);
   bg.meteors.push({
-    x: W * (0.35 + r() * 0.7),
-    y: H * (-0.05 + r() * 0.55),
+    x: x,
+    y: -H * 0.10 + r() * room,
     ang: (118 + r() * 44) * Math.PI / 180,   /* 固定朝左下：dx<0, dy>0 */
     curve: (r() - 0.5) * 0.18,               /* 轻微弧线，且不会偏转到其他方向 */
-    speed: diag * (0.30 + r() * 0.36),
+    /* 速度约为原来的 1/3：从容划过，而不是"刷"一下 */
+    speed: diag * (0.085 + r() * 0.075),
     len: diag * (0.16 + r() * 0.20),
     trail: [],                               /* 历史轨迹点（由近到远） */
     life: 0,
-    ttl: 0.85 + r() * 0.7
+    ttl: 1.9 + r() * 1.3
   });
 }
 
@@ -568,11 +608,12 @@ function updateMeteors(dt){
     m.ang = Math.min(166 * Math.PI / 180, Math.max(110 * Math.PI / 180, m.ang + m.curve * dt));  /* 轻微转弯但始终朝左下 */
     m.x += Math.cos(m.ang) * m.speed * dt;
     m.y += Math.sin(m.ang) * m.speed * dt;
-    /* 记录轨迹点（限制长度，尾部自然收窄） */
+    /* 记录轨迹点（限制长度，尾部自然收窄）；速度变慢后需要更多点才拉得开 */
     m.trail.unshift({ x: m.x, y: m.y });
     var maxPts = Math.max(10, Math.round(m.len / (m.speed * dt + 1e-4) * 0.55));
-    if (m.trail.length > Math.min(28, maxPts)) m.trail.pop();
-    if (m.life >= m.ttl || m.x < -m.len || m.y > H + m.len){
+    if (m.trail.length > Math.min(56, maxPts)) m.trail.pop();
+    /* 碰到地平线就结束，不让尾巴扫到陆地/树影 */
+    if (m.life >= m.ttl || m.x < -m.len || m.y > meteorFloorY(m.x)){
       bg.meteors.splice(i, 1);
     }
   }
@@ -592,7 +633,10 @@ function drawBackground(t, dt){
       driftY += (mouseY !== null ? (mouseY - 0.5) : 0) * H * 0.012;
     }
     var cw = dw * breathe, ch = dh * breathe;
-    ctx.drawImage(bgImg, (W - cw) / 2 + driftX, (H - ch) / 2 + driftY, cw, ch);
+    var drawL = (W - cw) / 2 + driftX, drawT = (H - ch) / 2 + driftY;
+    ctx.drawImage(bgImg, drawL, drawT, cw, ch);
+    bg.view = { l: drawL, t: drawT, w: cw, h: ch };   /* 供流星计算地平线 */
+    if (!bg.horizon) buildHorizon();
     /* 极缓慢的光线呼吸：让星空有"活"的感觉 */
     var glow = 0.5 + 0.5 * Math.sin(t * 0.12);
     var vg2 = ctx.createRadialGradient(W * 0.62, H * 0.30, 0, W * 0.62, H * 0.30, Math.max(W, H) * 0.75);
@@ -629,6 +673,10 @@ function drawBackground(t, dt){
     var m = bg.meteors[j];
     var p = m.life / m.ttl;
     var fade = Math.sin(Math.PI * Math.min(p, 1));          /* 整体淡入淡出 */
+    var floorY = meteorFloorY(m.x);
+    if (m.y > floorY) continue;                             /* 绝不在陆地范围内画流星 */
+    /* 接近地平线时淡出，避免"断在一条直线上"的突兀感 */
+    fade *= Math.min(1, Math.max(0, (floorY - m.y) / (H * 0.10)));
     var tr = m.trail;
     if (tr.length < 2) continue;
     var baseW = Math.max(1.2, W * 0.0022);
@@ -712,7 +760,7 @@ function resize(){
   W = Math.round(window.innerWidth*dpr); H = Math.round(window.innerHeight*dpr);
   cv.width = W; cv.height = H;
   var S = Math.min(W, H*DASP); K = S/DW; OX = (W-DW*K)/2; OY = (H-DH*K)/2;
-  buildHead(); buildLabels(); initStars();
+  buildHead(); buildLabels(); initStars(); bg.horizon = null; bg.view = null;
 }
 
 function project(p){
@@ -2853,6 +2901,8 @@ try{
 }
 checkBackupReminder();
 checkStorageUsage();
+
+if (location.search.indexOf('debug=1') >= 0){ window.__bg = bg; window.__floor = meteorFloorY; }
 
 /* 版本标记：刷新后看到这条提示，说明拿到的是新版；看不到多半还在旧缓存里 */
 try{
