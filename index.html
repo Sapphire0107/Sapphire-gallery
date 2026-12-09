@@ -659,10 +659,10 @@ function drawBackground(t, dt){
     var gs = document.createElement('canvas'); gs.width = gs.height = 64;
     var gx = gs.getContext('2d');
     var rg = gx.createRadialGradient(32, 32, 0, 32, 32, 32);
-    rg.addColorStop(0.0, 'rgba(255,255,255,1)');
-    rg.addColorStop(0.25, 'rgba(220,235,255,0.85)');
-    rg.addColorStop(0.60, 'rgba(160,195,255,0.28)');
-    rg.addColorStop(1.0, 'rgba(120,150,255,0)');
+    rg.addColorStop(0.0, 'rgba(255,248,225,1)');
+    rg.addColorStop(0.22, 'rgba(255,222,140,0.9)');
+    rg.addColorStop(0.55, 'rgba(255,185,70,0.32)');
+    rg.addColorStop(1.0, 'rgba(255,150,30,0)');
     gx.fillStyle = rg; gx.fillRect(0, 0, 64, 64);
     bg.meteorGlow = gs;
   }
@@ -685,8 +685,11 @@ function drawBackground(t, dt){
       var a = tr[k], b = tr[k + 1];
       var q = k / (tr.length - 1);                          /* 0=头部 1=尾部 */
       var alpha = fade * Math.pow(1 - q, 1.6) * 0.85;
-      ctx.strokeStyle = 'rgba(' + (190 + Math.round(60 * (1 - q))) + ',' +
-                        (215 + Math.round(40 * (1 - q))) + ',255,' + alpha.toFixed(3) + ')';
+      /* 暖金：头部近白暖光，尾部渐深为琥珀色 */
+      var rC = 255;
+      var gC = 180 + Math.round(58 * (1 - q));            /* 180~238 */
+      var bC = 60 + Math.round(120 * Math.pow(1 - q, 2.2)); /* 60~180 */
+      ctx.strokeStyle = 'rgba(' + rC + ',' + gC + ',' + bC + ',' + alpha.toFixed(3) + ')';
       ctx.lineWidth = Math.max(0.6, baseW * Math.pow(1 - q, 1.15));
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
     }
@@ -696,7 +699,7 @@ function drawBackground(t, dt){
     ctx.drawImage(bg.meteorGlow, m.x - hs / 2, m.y - hs / 2, hs, hs);
     /* 头心亮点 */
     ctx.globalAlpha = fade;
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = '#fff8e6';
     ctx.beginPath(); ctx.arc(m.x, m.y, Math.max(1.2, W * 0.0018), 0, 6.283); ctx.fill();
     ctx.globalAlpha = 1;
   }
