@@ -410,7 +410,7 @@ var RING = {
 var DUR = 20.0;
 var CAP = 142, SMALL = 22;
 var SANS = '"Helvetica Neue",Helvetica,"Inter",Arial,system-ui,"Microsoft YaHei","PingFang SC",sans-serif';
-var APP_VERSION = 'v22-meteor-faster';
+var APP_VERSION = 'v23-meteor-tints';
 
 /* 设备是否支持 WebP：老款 iOS / Android WebView 不认，内置照片需要回退到 jpg */
 var CAN_WEBP = (function(){
@@ -582,9 +582,10 @@ function spawnMeteor(){
     y: -H * 0.10 + r() * room,
     ang: (118 + r() * 44) * Math.PI / 180,   /* 固定朝左下：dx<0, dy>0 */
     curve: (r() - 0.5) * 0.18,               /* 轻微弧线，且不会偏转到其他方向 */
-    /* 速度：从容掠过，但比上一版快约 45% */
-    speed: diag * (0.125 + r() * 0.11),
+    /* 速度：再快一档 */
+    speed: diag * (0.175 + r() * 0.13),
     len: diag * (0.16 + r() * 0.20),
+    tint: r() < 0.34 ? 'white' : (r() < 0.5 ? 'blue' : 'gold'),   /* 拖尾色调：白 / 蓝 / 金 随机 */
     trail: [],                               /* 历史轨迹点（由近到远） */
     life: 0,
     ttl: 1.9 + r() * 1.3
@@ -655,16 +656,23 @@ function drawBackground(t, dt){
     /* 流星：沿历史轨迹绘制锥形渐隐尾迹（宽细渐变 + 加色发光），轨迹带自然弧度 */
   updateMeteors(dt);
   if (!bg.meteorGlow){
-    /* 预渲染头部光晕贴图，避免逐帧 shadowBlur 的昂贵开销 */
-    var gs = document.createElement('canvas'); gs.width = gs.height = 64;
-    var gx = gs.getContext('2d');
-    var rg = gx.createRadialGradient(32, 32, 0, 32, 32, 32);
-    rg.addColorStop(0.0, 'rgba(255,248,225,1)');
-    rg.addColorStop(0.22, 'rgba(255,222,140,0.9)');
-    rg.addColorStop(0.55, 'rgba(255,185,70,0.32)');
-    rg.addColorStop(1.0, 'rgba(255,150,30,0)');
-    gx.fillStyle = rg; gx.fillRect(0, 0, 64, 64);
-    bg.meteorGlow = gs;
+    /* 预渲染三套头部光晕贴图（白 / 蓝 / 金），避免逐帧 shadowBlur 的昂贵开销 */
+    var GLOW_STOPS = {
+      white: ['rgba(255,255,255,1)', 'rgba(240,246,255,0.88)', 'rgba(210,225,255,0.28)', 'rgba(180,200,255,0)'],
+      blue:  ['rgba(245,250,255,1)', 'rgba(190,225,255,0.9)', 'rgba(120,180,255,0.32)', 'rgba(70,140,255,0)'],
+      gold:  ['rgba(255,248,225,1)', 'rgba(255,222,140,0.9)', 'rgba(255,185,70,0.32)', 'rgba(255,150,30,0)']
+    };
+    bg.meteorGlow = {};
+    ['white','blue','gold'].forEach(function(key){
+      var gs = document.createElement('canvas'); gs.width = gs.height = 64;
+      var gx = gs.getContext('2d');
+      var rg = gx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      var st = GLOW_STOPS[key];
+      rg.addColorStop(0.0, st[0]); rg.addColorStop(0.22, st[1]);
+      rg.addColorStop(0.55, st[2]); rg.addColorStop(1.0, st[3]);
+      gx.fillStyle = rg; gx.fillRect(0, 0, 64, 64);
+      bg.meteorGlow[key] = gs;
+    });
   }
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
@@ -680,15 +688,20 @@ function drawBackground(t, dt){
     var tr = m.trail;
     if (tr.length < 2) continue;
     var baseW = Math.max(1.2, W * 0.0022);
-    /* 尾迹：从头部向尾部逐段变细变淡，形成锥形拖尾 */
+    /* 尾迹：从头部向尾部逐段变细变淡，形成锥形拖尾；色调按 tint 取白 / 蓝 / 金 */
+    var tint = m.tint || 'gold';
     for (var k = 0; k < tr.length - 1; k++){
       var a = tr[k], b = tr[k + 1];
       var q = k / (tr.length - 1);                          /* 0=头部 1=尾部 */
       var alpha = fade * Math.pow(1 - q, 1.6) * 0.85;
-      /* 暖金：头部近白暖光，尾部渐深为琥珀色 */
-      var rC = 255;
-      var gC = 180 + Math.round(58 * (1 - q));            /* 180~238 */
-      var bC = 60 + Math.round(120 * Math.pow(1 - q, 2.2)); /* 60~180 */
+      var rC, gC, bC;
+      if (tint === 'white'){            /* 冷白 */
+        rC = 235 + Math.round(20 * (1 - q)); gC = 240 + Math.round(15 * (1 - q)); bC = 255;
+      } else if (tint === 'blue'){      /* 冰蓝 */
+        rC = 140 + Math.round(70 * (1 - q)); gC = 195 + Math.round(45 * (1 - q)); bC = 255;
+      } else {                          /* 暖金 */
+        rC = 255; gC = 180 + Math.round(58 * (1 - q)); bC = 60 + Math.round(120 * Math.pow(1 - q, 2.2));
+      }
       ctx.strokeStyle = 'rgba(' + rC + ',' + gC + ',' + bC + ',' + alpha.toFixed(3) + ')';
       ctx.lineWidth = Math.max(0.6, baseW * Math.pow(1 - q, 1.15));
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
@@ -696,10 +709,10 @@ function drawBackground(t, dt){
     /* 头部光晕 */
     var hs = Math.max(8, W * 0.013 * (0.8 + 0.4 * fade));
     ctx.globalAlpha = Math.min(1, fade * 1.1);
-    ctx.drawImage(bg.meteorGlow, m.x - hs / 2, m.y - hs / 2, hs, hs);
+    ctx.drawImage(bg.meteorGlow[tint] || bg.meteorGlow.gold, m.x - hs / 2, m.y - hs / 2, hs, hs);
     /* 头心亮点 */
     ctx.globalAlpha = fade;
-    ctx.fillStyle = '#fff8e6';
+    ctx.fillStyle = tint === 'gold' ? '#fff8e6' : (tint === 'blue' ? '#f0f8ff' : '#ffffff');
     ctx.beginPath(); ctx.arc(m.x, m.y, Math.max(1.2, W * 0.0018), 0, 6.283); ctx.fill();
     ctx.globalAlpha = 1;
   }
