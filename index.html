@@ -410,7 +410,7 @@ var RING = {
 var DUR = 20.0;
 var CAP = 142, SMALL = 22;
 var SANS = '"Helvetica Neue",Helvetica,"Inter",Arial,system-ui,"Microsoft YaHei","PingFang SC",sans-serif';
-var APP_VERSION = 'v16-bgm-manual';
+var APP_VERSION = 'v17-bgm-autoplay';
 
 /* 设备是否支持 WebP：老款 iOS / Android WebView 不认，内置照片需要回退到 jpg */
 var CAN_WEBP = (function(){
@@ -1559,13 +1559,49 @@ if (musicBtn){
     else musicStart(false);
   });
 }
-/* 背景音乐完全手动：页面加载不播放，任何点击/触摸/按键都不会自动开始，
-   只有点右上角喇叭按钮才会响。这样不会出现"莫名其妙突然出声"的情况。 */
+/* 背景音乐：打开页面就尝试播放。
+   现代浏览器（尤其手机）通常会拦截"有声音的自动播放"，一旦被拦截，
+   就在用户第一次点击/触摸/按键时自动开始——对用户来说同样是"打开就有音乐"。 */
 (function initMusic(){
   if (!bgmEl) return;
-  bgmEl.volume = MUSIC_VOL;
-  setMusicUI(false);
-  try{ localStorage.removeItem(MUSIC_KEY); }catch(e){}
+  var armed = false;
+  var gestureStart = function(ev){
+    /* 点在喇叭按钮上时交给按钮自己处理，避免"刚开就被自己关掉" */
+    if (ev && ev.target && musicBtn && (ev.target === musicBtn || musicBtn.contains(ev.target))) return;
+    if (bgmEl.paused && !musicOn) musicStart(true);
+    disarm();
+  };
+  var disarm = function(){
+    if (!armed) return;
+    armed = false;
+    document.removeEventListener('pointerdown', gestureStart, true);
+    document.removeEventListener('touchstart', gestureStart, true);
+    document.removeEventListener('click', gestureStart, true);
+    document.removeEventListener('keydown', gestureStart, true);
+  };
+  var arm = function(){
+    if (armed) return;
+    armed = true;
+    document.addEventListener('pointerdown', gestureStart, true);
+    document.addEventListener('touchstart', gestureStart, true);
+    document.addEventListener('click', gestureStart, true);
+    document.addEventListener('keydown', gestureStart, true);
+  };
+
+  bgmEl.volume = 0;
+  var p = bgmEl.play();
+  if (p && typeof p.then === 'function'){
+    p.then(function(){
+      setMusicUI(true);
+      musicFadeTo(MUSIC_VOL, 1500);
+    }).catch(function(){
+      setMusicUI(false);
+      arm();          /* 被拦截：等第一次交互 */
+    });
+  } else if (bgmEl.paused){
+    setMusicUI(false);
+    arm();
+  }
 })();
 
 /* 灯箱：保存原图 */
