@@ -553,16 +553,14 @@ function spawnMeteor(){
 
 function updateMeteors(dt){
   /* 同一时间保持 5~9 颗流星在飞：数量不足立即补，节奏更快 */
-  var METEOR_MIN = 5, METEOR_MAX = 9;
+  var METEOR_MIN = 3, METEOR_MAX = 5;
   bg.spawnT -= dt;
   if (bg.meteors.length < METEOR_MIN){
     spawnMeteor();
-    spawnMeteor();
-    bg.spawnT = Math.min(bg.spawnT, 0.08 + Math.random() * 0.12);
+    bg.spawnT = Math.min(bg.spawnT, 0.1 + Math.random() * 0.15);
   } else if (bg.spawnT <= 0 && bg.meteors.length < METEOR_MAX){
     spawnMeteor();
-    if (Math.random() < 0.6) spawnMeteor();     /* 更常成对出现 */
-    bg.spawnT = 0.22 + Math.random() * 0.5;
+    bg.spawnT = 0.45 + Math.random() * 0.9;      /* 补到上限的间隔，避免瞬间扎堆 */
   }
   for (var i = bg.meteors.length - 1; i >= 0; i--){
     var m = bg.meteors[i];
