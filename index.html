@@ -541,8 +541,8 @@ function spawnMeteor(){
   bg.meteors.push({
     x: W * (0.35 + r() * 0.7),
     y: H * (-0.05 + r() * 0.55),
-    ang: (150 + r() * 45) * Math.PI / 180,   /* dx<0, dy>0 -> 向左下 */
-    curve: (r() - 0.5) * 0.55,               /* 轻微弧线：轨迹不再是死板直线 */
+    ang: (118 + r() * 44) * Math.PI / 180,   /* 固定朝左下：dx<0, dy>0 */
+    curve: (r() - 0.5) * 0.18,               /* 轻微弧线，且不会偏转到其他方向 */
     speed: diag * (0.30 + r() * 0.36),
     len: diag * (0.16 + r() * 0.20),
     trail: [],                               /* 历史轨迹点（由近到远） */
@@ -567,7 +567,7 @@ function updateMeteors(dt){
   for (var i = bg.meteors.length - 1; i >= 0; i--){
     var m = bg.meteors[i];
     m.life += dt;
-    m.ang += m.curve * dt;                    /* 缓慢转弯，形成自然弧度 */
+    m.ang = Math.min(166 * Math.PI / 180, Math.max(110 * Math.PI / 180, m.ang + m.curve * dt));  /* 轻微转弯但始终朝左下 */
     m.x += Math.cos(m.ang) * m.speed * dt;
     m.y += Math.sin(m.ang) * m.speed * dt;
     /* 记录轨迹点（限制长度，尾部自然收窄） */
