@@ -410,7 +410,7 @@ var RING = {
 var DUR = 20.0;
 var CAP = 142, SMALL = 22;
 var SANS = '"Helvetica Neue",Helvetica,"Inter",Arial,system-ui,"Microsoft YaHei","PingFang SC",sans-serif';
-var APP_VERSION = 'v15-bgm';
+var APP_VERSION = 'v16-bgm-manual';
 
 /* 设备是否支持 WebP：老款 iOS / Android WebView 不认，内置照片需要回退到 jpg */
 var CAN_WEBP = (function(){
@@ -1542,7 +1542,6 @@ function musicStart(auto){
   var ok = function(){
     setMusicUI(true);
     musicFadeTo(MUSIC_VOL, 900);
-    if (!auto){ try{ localStorage.setItem(MUSIC_KEY, '1'); }catch(e){} }
   };
   var p = bgmEl.play();
   if (p && typeof p.then === 'function') p.then(ok).catch(function(){ setMusicUI(false); });
@@ -1552,7 +1551,6 @@ function musicStop(){
   if (!bgmEl) return;
   musicFadeTo(0, 350, function(){ try{ bgmEl.pause(); }catch(e){} });
   setMusicUI(false);
-  try{ localStorage.setItem(MUSIC_KEY, '0'); }catch(e){}
 }
 if (musicBtn){
   musicBtn.addEventListener('click', function(e){
@@ -1561,37 +1559,13 @@ if (musicBtn){
     else musicStart(false);
   });
 }
-/* 自动播放：现代浏览器都会先拦截，所以先试一次；被拦就等用户第一次操作时再开始 */
+/* 背景音乐完全手动：页面加载不播放，任何点击/触摸/按键都不会自动开始，
+   只有点右上角喇叭按钮才会响。这样不会出现"莫名其妙突然出声"的情况。 */
 (function initMusic(){
   if (!bgmEl) return;
-  var pref = null;
-  try{ pref = localStorage.getItem(MUSIC_KEY); }catch(e){}
-  if (pref === '0'){ setMusicUI(false); return; }
-
-  var gestureStart = function(ev){
-    /* 点在音乐按钮上时交给按钮自己处理，避免"刚开就被自己关掉" */
-    if (ev && ev.target && musicBtn && (ev.target === musicBtn || musicBtn.contains(ev.target))) return;
-    if (bgmEl.paused && !musicOn) musicStart(true);
-    document.removeEventListener('pointerdown', gestureStart, true);
-    document.removeEventListener('touchstart', gestureStart, true);
-    document.removeEventListener('click', gestureStart, true);
-    document.removeEventListener('keydown', gestureStart, true);
-  };
-  var arm = function(){
-    document.addEventListener('pointerdown', gestureStart, true);
-    document.addEventListener('touchstart', gestureStart, true);
-    document.addEventListener('click', gestureStart, true);
-    document.addEventListener('keydown', gestureStart, true);
-  };
-
-  bgmEl.volume = 0;
-  var p = bgmEl.play();
-  if (p && typeof p.then === 'function'){
-    p.then(function(){ setMusicUI(true); musicFadeTo(MUSIC_VOL, 1200); })
-     .catch(function(){ setMusicUI(false); arm(); });
-  } else if (bgmEl.paused){
-    setMusicUI(false); arm();
-  }
+  bgmEl.volume = MUSIC_VOL;
+  setMusicUI(false);
+  try{ localStorage.removeItem(MUSIC_KEY); }catch(e){}
 })();
 
 /* 灯箱：保存原图 */
