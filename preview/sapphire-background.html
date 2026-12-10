@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050914">
+<title>Sapphire Gallery · Deep Blue Background Preview</title>
+<style>
+:root{color-scheme:dark;--ice:#dce8ff;--blue:#9bbdff;--muted:#91a3c4}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;min-height:100%;background:#030711;color:var(--ice);font-family:Inter,"Segoe UI","PingFang SC",sans-serif}
+body{min-height:100svh;overflow:hidden;position:relative;isolation:isolate}
+.space{position:fixed;inset:-8%;z-index:-3;background:radial-gradient(ellipse at 51% 42%,#183b76 0%,#0b1c3b 25%,#071126 48%,#030711 76%),radial-gradient(ellipse at 15% 75%,#12315a88,transparent 45%),radial-gradient(ellipse at 88% 18%,#263b9b66,transparent 40%);animation:nebula 34s ease-in-out infinite alternate}
+.space:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 24% 30%,#3974d955,transparent 28%),radial-gradient(ellipse at 75% 68%,#3157b966,transparent 30%),radial-gradient(ellipse at 55% 8%,#5475d944,transparent 24%);filter:blur(45px);animation:cloud 42s ease-in-out infinite alternate}
+.space:after{content:"";position:absolute;inset:0;background-image:radial-gradient(1px 1px at 8% 18%,#e0ebff 50%,transparent 100%),radial-gradient(1px 1px at 17% 73%,#b8d0ff 50%,transparent 100%),radial-gradient(2px 2px at 34% 24%,#e4efff 50%,transparent 100%),radial-gradient(1px 1px at 61% 12%,#d7e5ff 50%,transparent 100%),radial-gradient(1px 1px at 83% 33%,#d7e5ff 50%,transparent 100%),radial-gradient(2px 2px at 91% 76%,#c6d9ff 50%,transparent 100%),radial-gradient(1px 1px at 49% 83%,#d7e5ff 50%,transparent 100%);background-size:440px 360px;opacity:.62;animation:twinkle 6s ease-in-out infinite alternate}
+@keyframes nebula{to{transform:translate3d(2%, -1%,0) scale(1.04);filter:hue-rotate(8deg)}}
+@keyframes cloud{to{transform:translate3d(-2%,2%,0) scale(1.08);opacity:.72}}
+@keyframes twinkle{to{opacity:.35}}
+header{height:86px;display:flex;align-items:center;justify-content:space-between;padding:0 clamp(18px,4vw,64px);position:relative;z-index:5}
+.brand{display:flex;align-items:center;gap:13px;font:clamp(19px,2vw,27px) Georgia,serif;letter-spacing:.015em;text-shadow:0 0 24px #9abaff55}
+.gem{width:32px;height:32px;display:grid;place-items:center;color:#c8dcff;font-size:27px;filter:drop-shadow(0 0 12px #85b2ff)}
+.tools{display:flex;align-items:center;gap:12px}
+.tool,.music{border:1px solid #b7ceff35;background:linear-gradient(145deg,#a9caff20,#101d3b88);color:#dce8ff;box-shadow:inset 0 1px #ffffff18,0 8px 24px #0005;backdrop-filter:blur(14px)}
+.tool{width:48px;height:48px;border-radius:50%;font-size:19px}
+.music{height:48px;border-radius:28px;padding:0 18px;display:flex;align-items:center;gap:10px;font-size:13px}
+main{height:calc(100svh - 86px);position:relative;display:flex;align-items:center;justify-content:center}
+.stage{position:relative;width:min(94vw,1250px);height:min(68vh,650px);display:flex;align-items:center;justify-content:center;perspective:1300px}
+.halo{position:absolute;width:94%;height:22%;top:65%;border:1px solid #9dc1ff75;border-radius:50%;transform:rotateX(68deg);box-shadow:0 0 30px #6ca8ff33,0 0 100px #477eff25,inset 0 0 30px #6ca8ff22}
+.halo:after{content:"";position:absolute;inset:18% 7%;border:1px solid #b5d2ff38;border-radius:50%}
+.cards{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.photo{position:absolute;width:clamp(112px,14vw,190px);aspect-ratio:3/4;object-fit:cover;border:1px solid #d4e4ff77;border-radius:8px;padding:4px;background:linear-gradient(145deg,#d9e8ff55,#172b4e99);box-shadow:0 22px 60px #000a,0 0 20px #8eb8ff24;transition:transform .6s,filter .6s}
+.photo.center{width:clamp(210px,27vw,390px);aspect-ratio:1.18;z-index:4;filter:none;box-shadow:0 25px 75px #000c,0 0 34px #91baff55}
+.a{left:4%;transform:translateY(3%) rotateY(35deg) rotateZ(-8deg);filter:brightness(.58);z-index:1}
+.b{left:18%;transform:translateY(-3%) rotateY(22deg) rotateZ(-5deg);filter:brightness(.78);z-index:2}
+.c{right:18%;transform:translateY(-2%) rotateY(-22deg) rotateZ(5deg);filter:brightness(.78);z-index:2}
+.d{right:4%;transform:translateY(3%) rotateY(-35deg) rotateZ(8deg);filter:brightness(.58);z-index:1}
+.e{left:32%;transform:translateY(30%) rotateY(18deg) rotateZ(7deg);filter:brightness(.48);z-index:1}
+.f{right:32%;transform:translateY(30%) rotateY(-18deg) rotateZ(-7deg);filter:brightness(.48);z-index:1}
+.reflection{position:absolute;top:78%;width:55%;height:18%;background:radial-gradient(ellipse,#4e83e955,transparent 68%);filter:blur(30px)}
+.caption{position:absolute;left:clamp(20px,5.5vw,82px);bottom:6%;z-index:4}
+.caption h1{font:clamp(34px,4vw,58px) Georgia,serif;margin:0 0 9px;text-shadow:0 0 30px #7daaff55}
+.caption p{font-size:10px;letter-spacing:.24em;color:#b8c9e8;margin:0}
+.actions{position:absolute;bottom:5%;left:50%;transform:translateX(-50%);display:flex;gap:clamp(14px,3vw,38px);padding:12px 26px;border:1px solid #b8d0ff35;border-radius:28px;background:#07142a99;backdrop-filter:blur(18px);box-shadow:inset 0 1px #ffffff16,0 12px 35px #0007;z-index:5}
+.actions button{background:none;border:0;color:#d7e5ff;font-size:11px;display:grid;gap:5px;justify-items:center;min-width:44px}
+.actions b{font-size:20px;font-weight:400}
+.pager{position:absolute;right:clamp(20px,4vw,60px);bottom:7%;display:flex;align-items:center;gap:16px;color:#e1eaff;z-index:4}
+.pager button{width:42px;height:42px;border:1px solid #b8d0ff44;border-radius:50%;background:#0a1831aa;color:#e5efff;font-size:22px}
+.hint{position:absolute;right:clamp(20px,4vw,60px);top:6%;font-size:9px;letter-spacing:.18em;color:#8499bf}
+@media(max-width:700px){header{height:70px;padding:0 16px}.brand{font-size:19px}.gem{font-size:23px}.tools{gap:6px}.tool{width:36px;height:36px;font-size:15px}.music{height:36px;padding:0 10px;font-size:0}.music span{font-size:16px}main{height:calc(100svh - 70px)}.stage{width:100vw;height:60vh}.photo{width:22vw}.photo.center{width:48vw}.a{left:-1%}.b{left:9%}.c{right:9%}.d{right:-1%}.e{left:21%}.f{right:21%}.halo{width:115%;top:65%}.caption{left:20px;bottom:17%}.caption h1{font-size:32px}.caption p{font-size:8px}.actions{bottom:5%;gap:12px;padding:9px 15px}.actions button{font-size:9px;min-width:35px}.actions b{font-size:17px}.pager{right:14px;bottom:18%;gap:8px}.pager button{width:32px;height:32px;font-size:18px}.hint{top:2%;right:18px;font-size:7px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="space"></div>
+<header><div class="brand"><span class="gem">✧</span>Sapphire Gallery</div><div class="tools"><button class="tool" aria-label="搜索">⌕</button><button class="tool" aria-label="回收站">♧</button><button class="tool" aria-label="设置">⚙</button><button class="music"><span>♫</span> Dreamscape　Ⅱ</button></div></header>
+<main><div class="hint">DEEP BLUE NEBULA · SUBTLE MOTION</div>
+<div class="stage"><div class="halo"></div><div class="reflection"></div><div class="cards">
+<img class="photo a" src="https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?w=500&auto=format&fit=crop&q=80" alt="旷野">
+<img class="photo b" src="https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?w=600&auto=format&fit=crop&q=80" alt="黄昏">
+<img class="photo center" src="https://images.unsplash.com/photo-1470770841072-f978cf4d019e?w=1000&auto=format&fit=crop&q=85" alt="山间湖泊">
+<img class="photo c" src="https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=600&auto=format&fit=crop&q=80" alt="海洋">
+<img class="photo d" src="https://images.unsplash.com/photo-1441974231531-c6227db76b6e?w=500&auto=format&fit=crop&q=80" alt="森林">
+<img class="photo e" src="https://images.unsplash.com/photo-1501785888041-af3ef285b470?w=500&auto=format&fit=crop&q=80" alt="山谷">
+<img class="photo f" src="https://images.unsplash.com/photo-1462331940025-496dfbfc7564?w=500&auto=format&fit=crop&q=80" alt="星云">
+</div></div>
+<div class="caption"><h1>Sapphire Gallery</h1><p>EVERY FRAME, EVERY STORY.</p></div>
+<div class="actions"><button><b>＋</b>新建相册</button><button><b>♧</b>备份</button><button><b>⇩</b>导入</button><button><b>⟳</b>初始化</button></div>
+<div class="pager"><button aria-label="上一页">‹</button><span>1 / 8</span><button aria-label="下一页">›</button></div>
+</main>
+</body>
+</html>
