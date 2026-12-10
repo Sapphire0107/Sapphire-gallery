@@ -450,7 +450,8 @@ function drawCover(x, im, w, h){
   x.drawImage(im, sx, sy, sw, sh, 0, 0, w, h);
 }
 
-/* 空相册占位：哑光石材质感色块（对齐原始组件视频），无数字 */
+/* 空相册封面：Sapphire 星夜玻璃相框；资源加载失败时回退到原有纹理 */
+var emptyAlbumCover = new Image();
 var PAL = ['#101530','#1a2140','#241a40','#3a2c55','#2c3a5c','#141827','#1f3346','#4a3d6b','#3a2a22','#8a5a33','#6e3a2f','#7a6248'];
 function placeholder(x, idx){
   x.fillStyle = PAL[idx % PAL.length]; x.fillRect(0,0,TS,TS);
@@ -498,6 +499,7 @@ function buildTextures(){
     var im = albumCovers[i];
     if (ALBUMS[i] && isSapphireId(ALBUMS[i].id) && !sapphireRevealed){ placeholder(x, i); }
     else if (im && im.complete && im.naturalWidth > 0){ drawCover(x, im, TS, TS); }
+    else if (ALBUMS[i] && (!ALBUMS[i].photos || ALBUMS[i].photos.length === 0) && emptyAlbumCover && emptyAlbumCover.complete && emptyAlbumCover.naturalWidth > 0){ drawCover(x, emptyAlbumCover, TS, TS); }
     else { placeholder(x, i); }
     /* 胶片颗粒叠加 */
     x.save(); x.globalCompositeOperation = 'overlay'; x.globalAlpha = 0.12;
@@ -513,6 +515,9 @@ function buildTextures(){
   return { front: front, back: back };
 }
 var TEX = buildTextures();
+emptyAlbumCover.onload = function(){ TEX = buildTextures(); };
+emptyAlbumCover.onerror = function(){ /* 保留原有占位纹理作为兜底 */ };
+emptyAlbumCover.src = 'assets/empty-album-cover.svg';
 
 /* ============ 星空背景 + 流星层（画在照片环之下） ============ */
 var bg = { stars: [], meteors: [], spawnGap: 0.8, spawnT: 0 };
