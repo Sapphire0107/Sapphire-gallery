@@ -1,0 +1,2942 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>我的光影相册 · Photo Gallery</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#05060d">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="光影相册">
+<!--
+  旋转画廊动画引擎 (gallery-heading)
+  Source: ThreeUI Community - https://threeui.com - MIT License (Meng To / Design+Code)
+  Component page: https://threeui.com/component/gallery-heading
+  ThreeUI category: Text Animation
+  本文件基于该开源组件改造，用于个人照片展示，保留 MIT 版权声明。
+  新增：点击任意照片卡片弹出大图查看（灯箱 Lightbox），支持上一张/下一张、ESC 或点背景关闭。
+-->
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden}
+  body{-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;display:block;width:100vw;height:100vh;cursor:crosshair;touch-action:none}
+  /* 顶部提示条：鼠标移入画布可控制照片环转动 */
+  #tip{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);
+       color:#8a8a8a;font:500 13px/1 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;
+       letter-spacing:.08em;z-index:10;pointer-events:none;
+       opacity:.75;transition:opacity .4s}
+  #tip.hide{opacity:0}
+  /* 手机竖屏下底部按钮更宽，提示条上移到按钮上方，避免文字压在「备份 / 初始化」上 */
+  @media (max-width:640px){
+    #tip{bottom:150px;max-width:88vw;font-size:11px;line-height:1.55;opacity:.6}
+  }
+
+  /* ============ 大图查看灯箱 (Lightbox) ============ */
+  #lightbox{position:fixed;inset:0;z-index:100;display:none;
+            align-items:center;justify-content:center;flex-direction:column;padding-bottom:72px;
+            background:rgba(0,0,0,0.92);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+  #lightbox.open{display:flex;animation:lbFade .25s ease}
+  @keyframes lbFade{from{opacity:0}to{opacity:1}}
+  #lb-img{max-width:86vw;max-height:66vh;object-fit:contain;border-radius:6px;
+          cursor:grab;touch-action:none;will-change:transform;
+          box-shadow:0 12px 48px rgba(0,0,0,0.6);user-select:none;display:block}
+  #lb-cap{margin-top:20px;color:#dcdcdc;font:500 15px/1.4 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;
+          letter-spacing:.06em;text-align:center}
+  #lb-cap{outline:none;border-radius:8px;padding:4px 14px;cursor:text;
+          transition:background .2s,box-shadow .2s;min-width:40px}
+  #lb-cap:hover{background:rgba(255,255,255,0.08)}
+  #lb-cap:focus{background:rgba(255,255,255,0.13);
+                box-shadow:0 0 0 1px rgba(255,255,255,0.4)}
+  #lb-edit-hint{margin-top:8px;color:#6f6f6f;
+                font:400 12px/1 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;
+                letter-spacing:.06em;text-align:center}
+  #lb-note{margin-top:14px;max-width:70vw;color:#c9c9c9;
+           font:400 14px/1.7 "Helvetica Neue","Microsoft YaHei","PingFang SC",sans-serif;
+           letter-spacing:.04em;text-align:center;outline:none;border-radius:8px;padding:6px 14px;
+           cursor:text;transition:background .2s,box-shadow .2s;white-space:pre-wrap}
+  #lb-note:empty:before{content:"写点什么…（点击记录此刻的感想）";color:#6a6a6a}
+  #lb-note:hover{background:rgba(255,255,255,0.08)}
+  #lb-note:focus{background:rgba(255,255,255,0.13);box-shadow:0 0 0 1px rgba(255,255,255,0.4)}
+  #lb-note-hint{margin-top:6px;color:#6f6f6f;
+                font:400 12px/1 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;letter-spacing:.06em;text-align:center}
+  #lb-zoom-hint{margin-top:10px;color:#5c5c5c;
+                font:400 12px/1 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;letter-spacing:.06em;text-align:center}
+  #lb-count{margin-top:6px;color:#7d7d7d;font:400 13px/1 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;letter-spacing:.1em}
+  .lb-btn{position:fixed;display:flex;align-items:center;justify-content:center;
+          color:#cfcfcf;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.15);
+          border-radius:50%;cursor:pointer;transition:background .2s,color .2s;font:400 22px/1 Arial}
+  .lb-btn:hover{background:rgba(255,255,255,0.18);color:#fff}
+  #lb-prev{left:26px;top:50%;transform:translateY(-50%);width:52px;height:52px}
+  #lb-next{right:26px;top:50%;transform:translateY(-50%);width:52px;height:52px}
+  #lb-close{right:26px;top:24px;width:46px;height:46px;font-size:26px}
+  #lb-hint{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);
+           color:#6f6f6f;font:400 12px/1 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;letter-spacing:.08em}
+  @media (max-width:640px){
+    #lb-prev{left:12px}#lb-next{right:12px}#lb-img{max-width:92vw}
+    #lb-upload{right:14px;bottom:14px;font-size:12px}
+  }
+
+  /* ============ 灯箱内"上传照片"入口 + 轻提示 ============ */
+  #upload-file{position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
+  #lb-upload,#save-photo{position:absolute;right:18px;bottom:18px;z-index:5;
+    display:flex;align-items:center;gap:7px;cursor:pointer;
+    color:#fff;background:rgba(255,255,255,0.12);
+    border:1px solid rgba(255,255,255,0.28);border-radius:24px;
+    padding:8px 16px;user-select:none;
+    font:500 13px/1 "Helvetica Neue",Arial,"Microsoft YaHei","PingFang SC",sans-serif;
+    letter-spacing:.05em;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+    box-shadow:0 3px 14px rgba(0,0,0,.35);
+    transition:background .2s,transform .2s}
+  #lb-upload:hover,#save-photo:hover{background:rgba(255,255,255,.26);transform:translateY(-2px)}
+  #lb-upload .ic,#save-photo .ic{font-size:15px;line-height:1}
+  #toast{position:fixed;left:50%;top:74px;transform:translateX(-50%);z-index:40;
+    background:rgba(0,0,0,.72);color:#fff;padding:9px 20px;border-radius:22px;
+    font:500 14px/1.45 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;letter-spacing:.05em;
+    opacity:0;pointer-events:none;transition:opacity .35s;max-width:86vw;text-align:center}
+  #toast.show{opacity:1}
+  /* 致命错误提示条：只在脚本报错时出现，方便手机上一眼看出问题 */
+  #fatal{position:fixed;left:0;right:0;bottom:0;z-index:9999;display:none;
+    background:rgba(150,20,20,.94);color:#fff;padding:10px 14px;
+    font:500 12px/1.5 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;
+    letter-spacing:.02em;word-break:break-all;pointer-events:none}
+
+  /* ============ 灯箱顶部的相册名 + 左下角"新建相册"按钮 ============ */
+  #lb-album{outline:none;border-radius:8px;padding:4px 14px;cursor:text;transition:background .2s,box-shadow .2s}
+  #lb-album:hover{background:rgba(255,255,255,0.08)}
+  #lb-album:focus{background:rgba(255,255,255,0.13);box-shadow:0 0 0 1px rgba(255,255,255,0.4)}
+  #lb-album{margin-bottom:8px;color:#ffffff;font:700 21px/1.2 "Helvetica Neue",Arial,"Microsoft YaHei","PingFang SC",sans-serif;letter-spacing:.09em;text-align:center}
+  #new-album{position:fixed;left:26px;bottom:22px;z-index:30;display:flex;align-items:center;gap:7px;cursor:pointer;
+    color:#fff;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.28);border-radius:24px;
+    padding:9px 16px;user-select:none;font:500 13px/1 "Helvetica Neue",Arial,"Microsoft YaHei","PingFang SC",sans-serif;
+    letter-spacing:.05em;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);box-shadow:0 3px 14px rgba(0,0,0,.35);
+    transition:background .2s,transform .2s}
+  #new-album:hover{background:rgba(255,255,255,.26);transform:translateY(-2px)}
+  #new-album .ic{font-size:16px;line-height:1}
+  #del-photo,#del-album{position:absolute;z-index:6;display:flex;align-items:center;gap:6px;cursor:pointer;color:#ffd9d9;background:rgba(170,40,40,0.20);border:1px solid rgba(255,120,120,0.45);border-radius:24px;padding:8px 15px;user-select:none;font:500 13px/1 "Helvetica Neue",Arial,"Microsoft YaHei","PingFang SC",sans-serif;letter-spacing:.05em;backdrop-filter:blur(6px);box-shadow:0 3px 14px rgba(0,0,0,.35);transition:background .2s,transform .2s}
+  #del-album{left:18px;top:24px}
+  #del-photo{right:18px;bottom:64px}
+  #del-photo:hover,#del-album:hover{background:rgba(215,60,60,.42);transform:translateY(-2px)}
+  #del-photo .ic,#del-album .ic{font-size:15px;line-height:1}
+  @media (max-width:640px){#del-album{left:14px;top:14px;font-size:12px}#del-photo{right:14px;bottom:60px;font-size:12px}}
+  @media (max-width:640px){ #new-album{left:14px;bottom:14px;font-size:12px} }
+  #reset-site{position:fixed;right:26px;bottom:22px;z-index:30;display:flex;align-items:center;gap:7px;cursor:pointer;
+    color:#ffe2e2;background:rgba(170,40,40,0.20);border:1px solid rgba(255,120,120,0.45);border-radius:24px;
+    padding:9px 16px;user-select:none;font:500 13px/1 "Helvetica Neue",Arial,"Microsoft YaHei","PingFang SC",sans-serif;
+    letter-spacing:.05em;backdrop-filter:blur(6px);box-shadow:0 3px 14px rgba(0,0,0,.35);
+    transition:background .2s,transform .2s}
+  #reset-site:hover{background:rgba(215,60,60,.42);transform:translateY(-2px)}
+  #reset-site .ic{font-size:15px;line-height:1}
+  @media (max-width:640px){#reset-site{right:14px;bottom:14px;font-size:12px}}
+  #export-btn,#import-btn{position:fixed;left:26px;z-index:30;display:flex;align-items:center;gap:7px;cursor:pointer;
+    color:#cfd8e6;background:rgba(70,85,120,0.28);border:1px solid rgba(150,170,210,0.4);border-radius:24px;
+    padding:9px 16px;user-select:none;font:500 13px/1 "Helvetica Neue",Arial,"Microsoft YaHei","PingFang SC",sans-serif;
+    letter-spacing:.05em;backdrop-filter:blur(6px);box-shadow:0 3px 14px rgba(0,0,0,.35);
+    transition:background .2s,transform .2s}
+  #export-btn:hover,#import-btn:hover{background:rgba(100,120,170,.45);transform:translateY(-2px)}
+  #export-btn{bottom:22px;transform:translateX(0)}
+  #import-btn{bottom:70px}
+  /* 备份/导入移到新建相册上方一列，避免重叠 */
+  #new-album{bottom:118px}
+  @media (max-width:640px){
+    #export-btn{left:14px;bottom:14px}
+    #import-btn{left:14px;bottom:58px}
+    #new-album{left:14px;bottom:102px}
+  }
+  #export-btn .ic,#import-btn .ic{font-size:15px;line-height:1}
+  @media (max-width:640px){#export-btn{left:14px;bottom:14px}#import-btn{left:14px;bottom:58px}}
+  #sapphire-btn{position:fixed;right:26px;bottom:70px;z-index:30;display:flex;align-items:center;gap:7px;cursor:pointer;
+    color:#dce8ff;background:rgba(60,90,200,0.22);border:1px solid rgba(130,160,255,0.45);border-radius:24px;
+    padding:9px 16px;user-select:none;font:500 13px/1 "Helvetica Neue",Arial,"Microsoft YaHei","PingFang SC",sans-serif;
+    letter-spacing:.05em;backdrop-filter:blur(6px);box-shadow:0 3px 14px rgba(0,0,0,.35);
+    transition:background .2s,transform .2s}
+  #sapphire-btn:hover{background:rgba(90,120,230,.42);transform:translateY(-2px)}
+  #sapphire-btn .ic{font-size:15px;line-height:1}
+  @media (max-width:640px){#sapphire-btn{right:14px;bottom:58px;font-size:12px}}
+  #cfm-overlay{position:fixed;inset:0;z-index:300;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.62)}
+  #cfm-box{background:#1c1c1f;color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:22px 26px;max-width:80vw;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.55)}
+  #cfm-text{font:500 15px/1.5 "Microsoft YaHei","PingFang SC",sans-serif;margin-bottom:18px;white-space:pre-line}
+  #cfm-btns{display:flex;gap:12px;justify-content:center}
+  #cfm-btns span{cursor:pointer;padding:9px 20px;border-radius:22px;font:600 14px/1 "Microsoft YaHei","PingFang SC",sans-serif;user-select:none}
+  #cfm-no{background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.22);color:#ddd}
+  #cfm-yes{background:rgba(200,50,50,.85);border:1px solid rgba(255,120,120,.6);color:#fff}
+
+  /* ============ 搜索 / 回收站 / 背景音乐 ============ */
+  #search-btn,#trash-btn,#music-btn{position:fixed;right:26px;top:22px;z-index:30;width:42px;height:42px;
+    display:flex;align-items:center;justify-content:center;cursor:pointer;color:#cfd8e6;
+    background:rgba(70,85,120,0.22);border:1px solid rgba(150,170,210,0.35);border-radius:50%;
+    backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);transition:background .2s,color .2s}
+  #search-btn:hover,#trash-btn:hover,#music-btn:hover{background:rgba(100,120,170,.45);color:#fff}
+  #trash-btn{right:78px}
+  #music-btn{right:130px}
+  /* 播放中：亮一点，并让声波轻微呼吸，提示"音乐开着" */
+  #music-btn.on{color:#bcd8ff;background:rgba(70,110,200,.34);border-color:rgba(140,175,255,.6)}
+  #music-btn.on .wave{animation:musicPulse 1.8s ease-in-out infinite}
+  @keyframes musicPulse{0%,100%{opacity:.45}50%{opacity:1}}
+  #music-btn .wave{opacity:.18;transition:opacity .25s}
+  #music-btn.playable .wave{opacity:.55}
+  @media (max-width:640px){
+    #search-btn{right:14px;top:14px;width:38px;height:38px}
+    #trash-btn{right:60px;top:14px;width:38px;height:38px}
+    #music-btn{right:106px;top:14px;width:38px;height:38px}
+  }
+  #search-panel{position:fixed;inset:0;z-index:200;display:none;flex-direction:column;
+    align-items:center;padding-top:12vh;background:rgba(0,0,0,.78);
+    -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+  #search-panel.open{display:flex;animation:lbFade .2s ease}
+  #search-box{width:min(620px,90vw);display:flex;align-items:center;gap:10px;
+    background:rgba(20,22,30,.96);border:1px solid rgba(255,255,255,.18);border-radius:14px;
+    padding:12px 16px;box-shadow:0 12px 40px rgba(0,0,0,.6)}
+  #search-input{flex:1;background:transparent;border:0;outline:none;color:#fff;
+    font:500 16px/1.4 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;letter-spacing:.02em}
+  #search-input::placeholder{color:#7d8697}
+  #search-close{cursor:pointer;color:#9aa3b2;font:400 22px/1 Arial;padding:0 4px}
+  #search-close:hover{color:#fff}
+  #search-results{width:min(620px,90vw);margin-top:12px;max-height:62vh;overflow-y:auto;
+    display:flex;flex-direction:column;gap:4px}
+  .search-row{display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:10px;
+    cursor:pointer;transition:background .15s}
+  .search-row:hover{background:rgba(255,255,255,.09)}
+  .search-row img{width:40px;height:40px;object-fit:cover;border-radius:6px;flex:0 0 auto;background:#1a1c24}
+  .search-text{min-width:0;text-align:left}
+  .search-title{color:#eaeaea;font:500 14px/1.4 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .search-sub{color:#8b94a3;font:400 12px/1.4 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #search-empty{color:#8b94a3;text-align:center;padding:22px 0;
+    font:400 14px/1.6 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif}
+
+  /* ============ 回收站 ============ */
+  #trash-panel{position:fixed;inset:0;z-index:200;display:none;align-items:flex-start;justify-content:center;
+    padding-top:10vh;background:rgba(0,0,0,.78);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+  #trash-panel.open{display:flex;animation:lbFade .2s ease}
+  #trash-box{width:min(620px,92vw);max-height:72vh;display:flex;flex-direction:column;
+    background:rgba(20,22,30,.97);border:1px solid rgba(255,255,255,.16);border-radius:14px;
+    box-shadow:0 12px 40px rgba(0,0,0,.6);overflow:hidden}
+  #trash-head{display:flex;align-items:center;gap:10px;padding:14px 16px;
+    border-bottom:1px solid rgba(255,255,255,.08)}
+  .trash-title{color:#fff;font:600 15px/1 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;letter-spacing:.06em}
+  #trash-usage{margin-left:auto;color:#8b94a3;font:400 12px/1 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif}
+  #trash-close{cursor:pointer;color:#9aa3b2;font:400 22px/1 Arial;padding:0 4px}
+  #trash-close:hover{color:#fff}
+  #trash-list{overflow-y:auto;padding:8px}
+  .trash-row{display:flex;align-items:center;gap:12px;padding:8px;border-radius:10px}
+  .trash-row:hover{background:rgba(255,255,255,.05)}
+  .trash-row img{width:44px;height:44px;object-fit:cover;border-radius:6px;flex:0 0 auto;background:#1a1c24}
+  .trash-row .t{flex:1;min-width:0;text-align:left}
+  .trash-row .t b{display:block;color:#eaeaea;font:500 13px/1.4 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .trash-row .t span{color:#8b94a3;font:400 12px/1.4 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif}
+  .trash-act{flex:0 0 auto;cursor:pointer;padding:6px 12px;border-radius:16px;user-select:none;
+    font:500 12px/1 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;letter-spacing:.04em;
+    color:#cfe3ff;background:rgba(70,110,200,.25);border:1px solid rgba(130,170,255,.4)}
+  .trash-act:hover{background:rgba(80,130,230,.45)}
+  .trash-act.danger{color:#ffd9d9;background:rgba(170,40,40,.2);border-color:rgba(255,120,120,.45)}
+  .trash-act.danger:hover{background:rgba(215,60,60,.45)}
+  #trash-foot{padding:10px 16px;border-top:1px solid rgba(255,255,255,.08);color:#6f7684;
+    font:400 12px/1.5 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif}
+  #trash-empty{color:#8b94a3;text-align:center;padding:28px 0;
+    font:400 14px/1.6 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif}
+
+  /* ============ 灯箱底部胶片条 ============ */
+  /* 精简灯箱底部说明：只留一条操作提示，给胶片条让出空间 */
+  #lb-edit-hint,#lb-note-hint,#lb-hint{display:none}
+  #lb-note{margin-top:10px}
+  #lb-zoom-hint{margin-top:8px;color:#6f6f6f}
+  #lb-count{margin-top:4px}
+  #lb-strip{position:absolute;left:0;right:0;bottom:0;height:66px;display:none;align-items:center;
+    gap:6px;overflow-x:auto;overflow-y:hidden;padding:8px 24px;z-index:5;
+    background:linear-gradient(to top,rgba(0,0,0,.88),rgba(0,0,0,0));scrollbar-width:none}
+  #lb-strip::-webkit-scrollbar{display:none}
+  .lb-thumb{flex:0 0 auto;width:50px;height:50px;object-fit:cover;border-radius:7px;opacity:.5;
+    cursor:pointer;border:1px solid rgba(255,255,255,.12);
+    transition:opacity .2s,border-color .2s,transform .2s}
+  .lb-thumb:hover{opacity:.85}
+  .lb-thumb.on{opacity:1;border-color:rgba(255,255,255,.85);transform:translateY(-2px)}
+  @media (max-width:640px){#lb-strip{height:56px;padding:8px 14px}.lb-thumb{width:40px;height:40px}}
+
+  /* 灯箱右侧竖排操作按钮（让出底部给胶片条） */
+  #lb-upload,#save-photo,#del-photo{position:absolute;right:26px;z-index:6;bottom:auto}
+  #lb-upload{top:80px}
+  #save-photo{top:134px}
+  #del-photo{top:188px}
+  #lb-play{right:26px;top:242px;width:46px;height:46px;font-size:15px}
+  #lb-share{right:26px;top:296px;width:46px;height:46px;font-size:18px}
+  #lb-hint{bottom:74px}
+  @media (max-width:640px){
+    #lb-upload{top:64px;right:14px}
+    #save-photo{top:114px;right:14px}
+    #del-photo{top:164px;right:14px}
+    #lb-play{right:14px;top:214px;width:40px;height:40px}
+    #lb-share{right:14px;top:260px;width:40px;height:40px}
+    #lb-hint{bottom:64px}
+  }
+</style>
+</head>
+<body>
+<div id="tip">流星划过星空 · 左右拖动旋转 · 上下拖动改变视角 · 滚轮/双指缩放 · 单击卡片进入相册</div>
+<canvas id="stage"></canvas>
+
+<!-- 上传照片控件（追加到现有照片之后） -->
+<input id="upload-file" type="file" accept="image/*" multiple>
+<div id="toast"></div>
+<div id="new-album" title="新建一个相册"><span class="ic">+</span>新建相册</div>
+<div id="export-btn" title="把全部相册与照片导出为备份文件"><span class="ic">&#8942;&#8595;</span>备份</div>
+<div id="import-btn" title="从备份文件恢复相册"><span class="ic">&#8942;&#8593;</span>导入</div>
+<input type="file" id="import-file" accept="application/json,.json" style="display:none">
+<div id="sapphire-btn" title="显示 / 隐藏 Sapphire 相册"><span class="ic">&#10022;</span>查看 Sapphire 相册</div>
+<div id="reset-site" title="清空全部相册和照片，恢复到初始状态"><span class="ic">&#8635;</span>初始化</div>
+
+<!-- 大图查看灯箱 -->
+<div id="lightbox">
+  <img id="lb-img" src="" alt="照片预览">
+  <div id="lb-album" contenteditable="true" spellcheck="false" title="点击可直接修改相册名"></div>
+  <div id="lb-cap" contenteditable="true" spellcheck="false" title="点击可直接修改这张照片的名字"></div>
+  <div id="lb-edit-hint">&#9998; 点击名字可直接修改这张照片 · 回车保存</div>
+  <div id="lb-note" contenteditable="true" spellcheck="false" title="点击写下这张照片的感想"></div>
+  <div id="lb-note-hint">&#9998; 点击可写下这张照片的感想 · 回车保存</div>
+  <div id="lb-zoom-hint">&#8592; / &#8594; 切相册 · &#8593; / &#8595; 切照片 · 滚轮/双指缩放 · ESC 关闭</div>
+  <div id="lb-count"></div>
+  <div class="lb-btn" id="lb-prev">&#8249;</div>
+  <div class="lb-btn" id="lb-next">&#8250;</div>
+  <div class="lb-btn" id="lb-close">&#215;</div>
+  <div id="lb-hint">左 / 右方向键切换相册 · 上 / 下方向键切换照片 · ESC 关闭</div>
+  <label id="lb-upload" for="upload-file" title="选择本地照片，存入当前相册（可多选）"><span class="ic">&#8682;</span>上传照片</label>
+  <div id="del-photo" title="只删除当前这张照片，相册保留"><span class="ic">&minus;</span>删除照片</div>
+  <div id="del-album" title="删除整个相册及其所有照片"><span class="ic">&minus;</span>删除相册</div>
+  <div id="save-photo" title="把这张照片的原图保存到电脑"><span class="ic">&#8681;</span>保存原图</div>
+  <div class="lb-btn" id="lb-play" title="幻灯片播放">&#9654;</div>
+  <div class="lb-btn" id="lb-share" title="生成分享卡片">&#10022;</div>
+  <div id="lb-strip"></div>
+</div>
+
+<div id="search-btn" title="搜索相册 / 照片 / 感想（按 / 也可以打开）">
+  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+    <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/>
+    <line x1="16.5" y1="16.5" x2="21" y2="21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+  </svg>
+</div>
+<div id="search-panel">
+  <div id="search-box">
+    <input id="search-input" type="text" placeholder="搜索相册名、照片名或感想…" spellcheck="false" autocomplete="off">
+    <span id="search-close" title="关闭">&#215;</span>
+  </div>
+  <div id="search-results"></div>
+</div>
+
+<div id="trash-btn" title="回收站：误删的照片和相册可以在这里找回">
+  <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+    <path d="M4 7h16M9 7V5h6v2M6.5 7l1 13h9l1-13" fill="none" stroke="currentColor"
+          stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+</div>
+
+<!-- 背景音乐：preload=none，点了才下载，不拖慢首屏 -->
+<audio id="bgm" src="music/bgm2.mp3?v=2m30" loop preload="none"></audio>
+<div id="music-btn" class="playable" title="播放背景音乐">
+  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+    <path d="M4 9.5v5h3.4L12 18V6L7.4 9.5H4z" fill="currentColor"/>
+    <path class="wave" d="M15.2 8.6a4.8 4.8 0 010 6.8" fill="none" stroke="currentColor"
+          stroke-width="1.7" stroke-linecap="round"/>
+    <path class="wave" d="M17.9 6.1a8.3 8.3 0 010 11.8" fill="none" stroke="currentColor"
+          stroke-width="1.7" stroke-linecap="round"/>
+  </svg>
+</div>
+<div id="trash-panel">
+  <div id="trash-box">
+    <div id="trash-head">
+      <span class="trash-title">回收站</span>
+      <span id="trash-usage"></span>
+      <span id="trash-close" title="关闭">&#215;</span>
+    </div>
+    <div id="trash-list"></div>
+    <div id="trash-foot">删除的照片和相册会在这里保留 7 天，之后自动清理。存储空间不足时可手动彻底删除。</div>
+  </div>
+</div>
+
+<div id="cfm-overlay"><div id="cfm-box"><div id="cfm-text"></div><div id="cfm-btns"><span id="cfm-no">取消</span><span id="cfm-yes">确定删除</span></div></div></div>
+<script>
+(function(){
+'use strict';
+
+/* ================================================================== *
+ * 个人照片配置区 —— 只需替换这里的链接，其余无需改动
+ * 把你从图床复制出来的图片直链依次填入 PHOTOS 数组即可。
+ * 环形画廊固定展示 12 张卡片，照片不足会用占位色块补位，多于 12 张循环取用。
+ * 点击任意卡片即可在弹窗中放大查看对应的原图（按此数组顺序）。
+ * ================================================================== */
+/* ================================================================== *
+ * 相册数据模型：每个相册 = { id, name, photos:[{src, name}] }
+ * 画廊环上每张卡片代表一个相册，卡片显示该相册的第一张（封面）。
+ * 点击卡片进入相册，可在相册内浏览多张照片、给照片改名、上传照片；
+ * 左下角「新建相册」可再开一个相册。全部经浏览器本地(IndexedDB)持久化，
+ * 关闭网页后再次打开仍会保留你上传的照片与改名。
+ * ================================================================== */
+var ALBUMS = [];
+var sapphireRevealed = false;   /* 是否正在查看 Sapphire 相册视图 */
+var SAPPHIRE = [];              /* Sapphire 相册集（24 张照片相册，独立于主环） */
+var USER_ALBUMS = [];           /* 主环相册集（24 个空相册，与 Sapphire 无关） */
+function isSapphireId(id){ return String(id || '').indexOf('default-sapphire-') === 0; }
+
+/* 点击诊断已关闭：保留空函数以兼容现有事件调用，不再创建面板或记录日志 */
+function tapDiag(msg){}
+
+/* 超大标题文案（可改成你的名字 / 相册名） */
+var HEAD = [
+  { s:'MY PHOTO GALLERY', top:930,  w:1370, fill:'#d0d0d0' },
+  { s:'我 的 光 影 相 册', top:1114, w:1600, fill:'#ffffff' }
+];
+
+/* 四角小标签文案（改成你的个人签名 / 年份 / 平台） */
+var LABEL = {
+  top:   'PORTRAIT   /   TRAVEL   /   STREET   /   2026',
+  year:  '2026',
+  brand: 'MY.GALLERY',
+  left:  [],
+  right: []
+};
+
+/* ------------------------------------------------------------------ *
+ * Design frame: 2962 x 2160.  Every length below is in that space.
+ * ------------------------------------------------------------------ */
+var DW = 2962, DH = 2160, DASP = DW / DH;
+
+var RING = {
+  cx: 1484, cy: 1108, a: 712, ratio: 0.492, axis: 25.5,
+  n: 12, tile: 346, radius: 0.22, dist: 13, phase: 93
+};
+
+var DUR = 20.0;
+var CAP = 142, SMALL = 22;
+var SANS = '"Helvetica Neue",Helvetica,"Inter",Arial,system-ui,"Microsoft YaHei","PingFang SC",sans-serif';
+var APP_VERSION = 'v23-meteor-tints';
+
+/* 设备是否支持 WebP：老款 iOS / Android WebView 不认，内置照片需要回退到 jpg */
+var CAN_WEBP = (function(){
+  try{
+    var c = document.createElement('canvas');
+    c.width = c.height = 1;
+    return c.toDataURL('image/webp').indexOf('data:image/webp') === 0;
+  }catch(e){ return false; }
+})();
+
+function rng(seed){
+  var s = seed >>> 0;
+  return function(){
+    s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0;
+    return s / 4294967296;
+  };
+}
+function mkc(w,h){ var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+
+/* 胶片颗粒纹理 */
+/* 卡片纹理尺寸：手机上降到 384，纹理内存从约 48MB 降到约 27MB，避免低内存机型被系统回收 */
+var TS = (window.matchMedia && window.matchMedia('(max-width: 640px)').matches) ? 384 : 512;
+var grainTile = (function(){
+  var c = mkc(160,160), x = c.getContext('2d'), d = x.createImageData(160,160), r = rng(0x51F3);
+  for (var i = 0; i < d.data.length; i += 4){
+    var v = 128 + (r() - 0.5) * 116;
+    d.data[i] = d.data[i+1] = d.data[i+2] = v; d.data[i+3] = 255;
+  }
+  x.putImageData(d,0,0); return c;
+})();
+
+/* cover 方式把照片填满正方形画布，保持比例不变形 */
+function drawCover(x, im, w, h){
+  var ir = im.width / im.height, r = w / h, sw, sh, sx, sy;
+  if (ir > r){ sh = im.height; sw = sh * r; sx = (im.width - sw) / 2; sy = 0; }
+  else { sw = im.width; sh = sw / r; sx = 0; sy = (im.height - sh) / 2; }
+  x.drawImage(im, sx, sy, sw, sh, 0, 0, w, h);
+}
+
+/* 空相册占位：哑光石材质感色块（对齐原始组件视频），无数字 */
+var PAL = ['#101530','#1a2140','#241a40','#3a2c55','#2c3a5c','#141827','#1f3346','#4a3d6b','#3a2a22','#8a5a33','#6e3a2f','#7a6248'];
+function placeholder(x, idx){
+  x.fillStyle = PAL[idx % PAL.length]; x.fillRect(0,0,TS,TS);
+  var r = rng(0x51F300 + idx * 7919);
+  /* 斑驳石纹：随机明暗斑块（每张卡纹理固定，重绘不跳变） */
+  for (var i=0;i<26;i++){
+    var cx = r()*TS, cy = r()*TS, rad = TS*(0.05 + r()*0.16);
+    var light = r() < 0.5, a = 0.05 + r()*0.10;
+    var g = x.createRadialGradient(cx,cy,0,cx,cy,rad);
+    g.addColorStop(0, light ? 'rgba(255,255,255,'+a+')' : 'rgba(0,0,0,'+a+')');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g; x.beginPath(); x.arc(cx,cy,rad,0,6.283); x.fill();
+  }
+  /* 细脉纹 */
+  x.strokeStyle = 'rgba(255,255,255,0.05)'; x.lineWidth = TS*0.004;
+  for (var v=0;v<4;v++){
+    x.beginPath();
+    x.moveTo(r()*TS, r()*TS);
+    x.bezierCurveTo(r()*TS,r()*TS, r()*TS,r()*TS, r()*TS,r()*TS);
+    x.stroke();
+  }
+  /* 整体轻微明暗渐变，模拟磨砂表面受光 */
+  var vg = x.createLinearGradient(0,0,TS,TS);
+  vg.addColorStop(0, 'rgba(255,255,255,' + (0.04 + r()*0.05).toFixed(3) + ')');
+  vg.addColorStop(1, 'rgba(0,0,0,0.06)');
+  x.fillStyle = vg; x.fillRect(0,0,TS,TS);
+}
+
+/* 每个相册的封面图缓存（与 ALBUMS 一一对应；null 表示未就绪或空相册） */
+var albumCovers = [];
+
+function coverSourceOf(i){
+  var al = ALBUMS[i];
+  var p = al && al.photos && al.photos[0];
+  if (!p) return null;
+  /* 环上的卡片只有 512px，优先用小缩略图；没有缩略图（旧上传）才退回原图 */
+  return p.thumb || p.src;
+}
+
+function buildTextures(){
+  var front = [], back = [];
+  var n = Math.max(1, ALBUMS.length);
+  for (var i = 0; i < n; i++){
+    var c = mkc(TS,TS), x = c.getContext('2d');
+    var im = albumCovers[i];
+    if (ALBUMS[i] && isSapphireId(ALBUMS[i].id) && !sapphireRevealed){ placeholder(x, i); }
+    else if (im && im.complete && im.naturalWidth > 0){ drawCover(x, im, TS, TS); }
+    else { placeholder(x, i); }
+    /* 胶片颗粒叠加 */
+    x.save(); x.globalCompositeOperation = 'overlay'; x.globalAlpha = 0.12;
+    x.fillStyle = x.createPattern(grainTile,'repeat'); x.fillRect(0,0,TS,TS); x.restore();
+    front.push(c);
+    /* 背面：压暗 + 去色，形成卡片翻转时的另一面 */
+    var d = mkc(TS,TS), y = d.getContext('2d');
+    y.drawImage(c,0,0);
+    y.globalCompositeOperation = 'saturation'; y.fillStyle = 'rgba(128,128,128,0.2)'; y.fillRect(0,0,TS,TS);
+    y.globalCompositeOperation = 'multiply'; y.fillStyle = 'rgba(6,8,18,0.75)'; y.fillRect(0,0,TS,TS);
+    back.push(d);
+  }
+  return { front: front, back: back };
+}
+var TEX = buildTextures();
+
+/* ============ 星空背景 + 流星层（画在照片环之下） ============ */
+var bg = { stars: [], meteors: [], spawnGap: 0.8, spawnT: 0 };
+var bgImg = new Image(); bgImg.src = 'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%221800%22%20height%3D%221200%22%20viewBox%3D%220%200%201800%201200%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22base%22%20x2%3D%220.15%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%23020713%22%2F%3E%3Cstop%20offset%3D%22.48%22%20stop-color%3D%22%23081a38%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23020711%22%2F%3E%3C%2FlinearGradient%3E%3CradialGradient%20id%3D%22neb1%22%3E%3Cstop%20stop-color%3D%22%233569bd%22%20stop-opacity%3D%22.72%22%2F%3E%3Cstop%20offset%3D%22.42%22%20stop-color%3D%22%23193d79%22%20stop-opacity%3D%22.42%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%2307142c%22%20stop-opacity%3D%220%22%2F%3E%3C%2FradialGradient%3E%3CradialGradient%20id%3D%22neb2%22%3E%3Cstop%20stop-color%3D%22%234260b5%22%20stop-opacity%3D%22.46%22%2F%3E%3Cstop%20offset%3D%22.55%22%20stop-color%3D%22%2316335f%22%20stop-opacity%3D%22.28%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23061126%22%20stop-opacity%3D%220%22%2F%3E%3C%2FradialGradient%3E%3CradialGradient%20id%3D%22deep%22%3E%3Cstop%20stop-color%3D%22%23123e68%22%20stop-opacity%3D%22.42%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%2303101e%22%20stop-opacity%3D%220%22%2F%3E%3C%2FradialGradient%3E%3Cfilter%20id%3D%22blur%22%3E%3CfeGaussianBlur%20stdDeviation%3D%2265%22%2F%3E%3C%2Ffilter%3E%3C%2Fdefs%3E%3Crect%20width%3D%221800%22%20height%3D%221200%22%20fill%3D%22url(%23base)%22%2F%3E%3Cg%20filter%3D%22url(%23blur)%22%3E%3Cellipse%20cx%3D%22620%22%20cy%3D%22390%22%20rx%3D%22620%22%20ry%3D%22360%22%20fill%3D%22url(%23neb1)%22%2F%3E%3Cellipse%20cx%3D%221320%22%20cy%3D%22720%22%20rx%3D%22650%22%20ry%3D%22410%22%20fill%3D%22url(%23neb2)%22%2F%3E%3Cellipse%20cx%3D%22900%22%20cy%3D%221000%22%20rx%3D%22650%22%20ry%3D%22300%22%20fill%3D%22url(%23deep)%22%2F%3E%3Cellipse%20cx%3D%221500%22%20cy%3D%22180%22%20rx%3D%22360%22%20ry%3D%22260%22%20fill%3D%22url(%23neb1)%22%20opacity%3D%22.55%22%2F%3E%3C%2Fg%3E%3Cg%20fill%3D%22%23d9e8ff%22%3E%3Ccircle%20cx%3D%22110%22%20cy%3D%22140%22%20r%3D%222%22%20opacity%3D%22.7%22%2F%3E%3Ccircle%20cx%3D%22290%22%20cy%3D%22480%22%20r%3D%221.5%22%20opacity%3D%22.6%22%2F%3E%3Ccircle%20cx%3D%22460%22%20cy%3D%22110%22%20r%3D%221.3%22%20opacity%3D%22.8%22%2F%3E%3Ccircle%20cx%3D%22730%22%20cy%3D%22190%22%20r%3D%221.8%22%20opacity%3D%22.65%22%2F%3E%3Ccircle%20cx%3D%22980%22%20cy%3D%2290%22%20r%3D%221.4%22%20opacity%3D%22.7%22%2F%3E%3Ccircle%20cx%3D%221190%22%20cy%3D%22330%22%20r%3D%221.2%22%20opacity%3D%22.7%22%2F%3E%3Ccircle%20cx%3D%221510%22%20cy%3D%22250%22%20r%3D%221.8%22%20opacity%3D%22.7%22%2F%3E%3Ccircle%20cx%3D%221690%22%20cy%3D%22510%22%20r%3D%221.3%22%20opacity%3D%22.8%22%2F%3E%3Ccircle%20cx%3D%221380%22%20cy%3D%22940%22%20r%3D%221.6%22%20opacity%3D%22.65%22%2F%3E%3Ccircle%20cx%3D%221030%22%20cy%3D%221080%22%20r%3D%221.2%22%20opacity%3D%22.8%22%2F%3E%3Ccircle%20cx%3D%22610%22%20cy%3D%22900%22%20r%3D%221.4%22%20opacity%3D%22.6%22%2F%3E%3Ccircle%20cx%3D%22230%22%20cy%3D%221030%22%20r%3D%221.7%22%20opacity%3D%22.6%22%2F%3E%3C%2Fg%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%239bbdff%22%20opacity%3D%22.09%22%3E%3Cpath%20d%3D%22M-80%20760%20Q520%20350%201050%20610%20T1900%20370%22%20stroke-width%3D%222%22%2F%3E%3Cpath%20d%3D%22M-50%20820%20Q520%20410%201050%20670%20T1900%20430%22%20stroke-width%3D%221%22%2F%3E%3C%2Fg%3E%3Crect%20width%3D%221800%22%20height%3D%221200%22%20fill%3D%22%23020611%22%20opacity%3D%22.18%22%2F%3E%3C%2Fsvg%3E';
+
+/* 预生成星点：坐标随画布尺寸重建 */
+function initStars(){
+  bg.stars.length = 0;
+  var n = Math.max(120, Math.round(W * H / 9000));
+  var r = rng(0xC0FFEE);
+  for (var i = 0; i < n; i++){
+    bg.stars.push({
+      x: r() * W, y: r() * H,
+      rad: 0.4 + r() * 1.5,
+      base: 0.25 + r() * 0.75,
+      tw: r() * 6.283,
+      ts: 0.4 + r() * 2.2
+    });
+  }
+}
+
+/* 流星活动范围：从背景图里识别"天空 / 陆地"的分界（逐列采样）。
+   背景图会呼吸缩放 + 漂移，所以每帧记录实际绘制位置，按当前变换换算。 */
+function buildHorizon(){
+  if (!(bgImg.complete && bgImg.naturalWidth)) return;
+  var SW = 96, SH = 96;
+  var c = mkc(SW, SH), x = c.getContext('2d');
+  var ir = bgImg.naturalWidth / bgImg.naturalHeight, cr = SW / SH, dw, dh;
+  if (ir > cr){ dh = SH; dw = SH * ir; } else { dw = SW; dh = SW / ir; }
+  x.drawImage(bgImg, (SW - dw) / 2, (SH - dh) / 2, dw, dh);
+  var data = x.getImageData(0, 0, SW, SH).data;
+  var hor = new Array(SW);
+  for (var i = 0; i < SW; i++){
+    var h = 1;
+    for (var row = SH - 1; row >= 0; row--){
+      var p = (row * SW + i) * 4;
+      var lum = 0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2];
+      if (lum > 58){ h = row / SH; break; }   /* 从下往上第一个"不够暗"的点 = 地平线 */
+      h = row / SH;
+    }
+    hor[i] = h;
+  }
+  bg.horizon = hor;
+}
+
+/* 取当前画面某条竖线上的"天空下边界"（像素） */
+function meteorFloorY(px){
+  var v = bg.view;
+  if (!bg.horizon || !v) return H * 0.62;
+  var n = bg.horizon.length;
+  var fx = Math.max(0, Math.min(1, (px - v.l) / Math.max(1, v.w)));
+  var f = fx * (n - 1);
+  var i0 = Math.floor(f), i1 = Math.min(n - 1, i0 + 1), fr = f - i0;
+  var hv = bg.horizon[i0] * (1 - fr) + bg.horizon[i1] * fr;
+  return v.t + hv * v.h - H * 0.02;      /* 留 2% 安全边距，别贴着树梢 */
+}
+
+/* 生成一条流星：从右上半区向左下斜掠（对齐参考图走向） */
+function spawnMeteor(){
+  var r = Math.random;
+  var diag = Math.max(W, H);
+  var x = W * (0.35 + r() * 0.7);
+  var floor = meteorFloorY(x);
+  var room = Math.max(H * 0.14, floor + H * 0.10);
+  bg.meteors.push({
+    x: x,
+    y: -H * 0.10 + r() * room,
+    ang: (118 + r() * 44) * Math.PI / 180,   /* 固定朝左下：dx<0, dy>0 */
+    curve: (r() - 0.5) * 0.18,               /* 轻微弧线，且不会偏转到其他方向 */
+    /* 速度：再快一档 */
+    speed: diag * (0.175 + r() * 0.13),
+    len: diag * (0.16 + r() * 0.20),
+    tint: r() < 0.34 ? 'white' : (r() < 0.5 ? 'blue' : 'gold'),   /* 拖尾色调：白 / 蓝 / 金 随机 */
+    trail: [],                               /* 历史轨迹点（由近到远） */
+    life: 0,
+    ttl: 1.9 + r() * 1.3
+  });
+}
+
+function updateMeteors(dt){
+  /* 同一时间保持 5~9 颗流星在飞：数量不足立即补，节奏更快 */
+  var METEOR_MIN = 3, METEOR_MAX = 5;
+  bg.spawnT -= dt;
+  if (bg.meteors.length < METEOR_MIN){
+    spawnMeteor();
+    bg.spawnT = Math.min(bg.spawnT, 0.1 + Math.random() * 0.15);
+  } else if (bg.spawnT <= 0 && bg.meteors.length < METEOR_MAX){
+    spawnMeteor();
+    bg.spawnT = 0.45 + Math.random() * 0.9;      /* 补到上限的间隔，避免瞬间扎堆 */
+  }
+  for (var i = bg.meteors.length - 1; i >= 0; i--){
+    var m = bg.meteors[i];
+    m.life += dt;
+    m.ang = Math.min(166 * Math.PI / 180, Math.max(110 * Math.PI / 180, m.ang + m.curve * dt));  /* 轻微转弯但始终朝左下 */
+    m.x += Math.cos(m.ang) * m.speed * dt;
+    m.y += Math.sin(m.ang) * m.speed * dt;
+    /* 记录轨迹点（限制长度，尾部自然收窄）；速度变慢后需要更多点才拉得开 */
+    m.trail.unshift({ x: m.x, y: m.y });
+    var maxPts = Math.max(10, Math.round(m.len / (m.speed * dt + 1e-4) * 0.55));
+    if (m.trail.length > Math.min(56, maxPts)) m.trail.pop();
+    /* 碰到地平线就结束，不让尾巴扫到陆地/树影 */
+    if (m.life >= m.ttl || m.x < -m.len || m.y > meteorFloorY(m.x)){
+      bg.meteors.splice(i, 1);
+    }
+  }
+}
+
+function drawBackground(t, dt){
+  /* 背景底图：以参考星空照片 cover 铺满，照片未就绪时降级为夜空渐变 */
+  if (bgImg.complete && bgImg.naturalWidth){
+    var ir = bgImg.naturalWidth / bgImg.naturalHeight, cr = W / H, dw, dh;
+    if (ir > cr){ dh = H; dw = H * ir; } else { dw = W; dh = W / ir; }
+    /* 动态背景：缓慢呼吸缩放 + 缓慢漂移（Ken Burns），叠加鼠标轻微视差 */
+    var breathe = 1.075 + Math.sin(t * 0.05) * 0.022;          /* 缩放 1.053~1.097 */
+    var driftX = Math.sin(t * 0.021) * W * 0.014 + Math.sin(t * 0.009) * W * 0.008;
+    var driftY = Math.cos(t * 0.017) * H * 0.012;
+    if (hasMouse && mouseX !== null){
+      driftX += (mouseX - 0.5) * W * 0.018;                    /* 鼠标视差 */
+      driftY += (mouseY !== null ? (mouseY - 0.5) : 0) * H * 0.012;
+    }
+    var cw = dw * breathe, ch = dh * breathe;
+    var drawL = (W - cw) / 2 + driftX, drawT = (H - ch) / 2 + driftY;
+    ctx.drawImage(bgImg, drawL, drawT, cw, ch);
+    bg.view = { l: drawL, t: drawT, w: cw, h: ch };   /* 供流星计算地平线 */
+    if (!bg.horizon) buildHorizon();
+    /* 极缓慢的光线呼吸：让星空有"活"的感觉 */
+    var glow = 0.5 + 0.5 * Math.sin(t * 0.12);
+    var vg2 = ctx.createRadialGradient(W * 0.62, H * 0.30, 0, W * 0.62, H * 0.30, Math.max(W, H) * 0.75);
+    vg2.addColorStop(0, 'rgba(120,150,255,' + (0.030 + 0.022 * glow).toFixed(3) + ')');
+    vg2.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = vg2; ctx.fillRect(0, 0, W, H);
+    /* 轻微压暗，保证前景卡片与流星清晰 */
+    ctx.fillStyle = 'rgba(2,3,10,0.22)'; ctx.fillRect(0, 0, W, H);
+  } else {
+    var g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0.00, '#04050d'); g.addColorStop(0.45, '#0f1436');
+    g.addColorStop(0.75, '#241a40'); g.addColorStop(1.00, '#150c09');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+
+    /* 流星：沿历史轨迹绘制锥形渐隐尾迹（宽细渐变 + 加色发光），轨迹带自然弧度 */
+  updateMeteors(dt);
+  if (!bg.meteorGlow){
+    /* 预渲染三套头部光晕贴图（白 / 蓝 / 金），避免逐帧 shadowBlur 的昂贵开销 */
+    var GLOW_STOPS = {
+      white: ['rgba(255,255,255,1)', 'rgba(240,246,255,0.88)', 'rgba(210,225,255,0.28)', 'rgba(180,200,255,0)'],
+      blue:  ['rgba(245,250,255,1)', 'rgba(190,225,255,0.9)', 'rgba(120,180,255,0.32)', 'rgba(70,140,255,0)'],
+      gold:  ['rgba(255,248,225,1)', 'rgba(255,222,140,0.9)', 'rgba(255,185,70,0.32)', 'rgba(255,150,30,0)']
+    };
+    bg.meteorGlow = {};
+    ['white','blue','gold'].forEach(function(key){
+      var gs = document.createElement('canvas'); gs.width = gs.height = 64;
+      var gx = gs.getContext('2d');
+      var rg = gx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      var st = GLOW_STOPS[key];
+      rg.addColorStop(0.0, st[0]); rg.addColorStop(0.22, st[1]);
+      rg.addColorStop(0.55, st[2]); rg.addColorStop(1.0, st[3]);
+      gx.fillStyle = rg; gx.fillRect(0, 0, 64, 64);
+      bg.meteorGlow[key] = gs;
+    });
+  }
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = 'round';
+  for (var j = 0; j < bg.meteors.length; j++){
+    var m = bg.meteors[j];
+    var p = m.life / m.ttl;
+    var fade = Math.sin(Math.PI * Math.min(p, 1));          /* 整体淡入淡出 */
+    var floorY = meteorFloorY(m.x);
+    if (m.y > floorY) continue;                             /* 绝不在陆地范围内画流星 */
+    /* 接近地平线时淡出，避免"断在一条直线上"的突兀感 */
+    fade *= Math.min(1, Math.max(0, (floorY - m.y) / (H * 0.10)));
+    var tr = m.trail;
+    if (tr.length < 2) continue;
+    var baseW = Math.max(1.2, W * 0.0022);
+    /* 尾迹：从头部向尾部逐段变细变淡，形成锥形拖尾；色调按 tint 取白 / 蓝 / 金 */
+    var tint = m.tint || 'gold';
+    for (var k = 0; k < tr.length - 1; k++){
+      var a = tr[k], b = tr[k + 1];
+      var q = k / (tr.length - 1);                          /* 0=头部 1=尾部 */
+      var alpha = fade * Math.pow(1 - q, 1.6) * 0.85;
+      var rC, gC, bC;
+      if (tint === 'white'){            /* 冷白 */
+        rC = 235 + Math.round(20 * (1 - q)); gC = 240 + Math.round(15 * (1 - q)); bC = 255;
+      } else if (tint === 'blue'){      /* 冰蓝 */
+        rC = 140 + Math.round(70 * (1 - q)); gC = 195 + Math.round(45 * (1 - q)); bC = 255;
+      } else {                          /* 暖金 */
+        rC = 255; gC = 180 + Math.round(58 * (1 - q)); bC = 60 + Math.round(120 * Math.pow(1 - q, 2.2));
+      }
+      ctx.strokeStyle = 'rgba(' + rC + ',' + gC + ',' + bC + ',' + alpha.toFixed(3) + ')';
+      ctx.lineWidth = Math.max(0.6, baseW * Math.pow(1 - q, 1.15));
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    }
+    /* 头部光晕 */
+    var hs = Math.max(8, W * 0.013 * (0.8 + 0.4 * fade));
+    ctx.globalAlpha = Math.min(1, fade * 1.1);
+    ctx.drawImage(bg.meteorGlow[tint] || bg.meteorGlow.gold, m.x - hs / 2, m.y - hs / 2, hs, hs);
+    /* 头心亮点 */
+    ctx.globalAlpha = fade;
+    ctx.fillStyle = tint === 'gold' ? '#fff8e6' : (tint === 'blue' ? '#f0f8ff' : '#ffffff');
+    ctx.beginPath(); ctx.arc(m.x, m.y, Math.max(1.2, W * 0.0018), 0, 6.283); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+}
+
+/* ---- 椭圆环几何 ---- */
+var cf = RING.ratio;
+var ax = RING.axis * Math.PI/180, sf = Math.sqrt(1-cf*cf);
+var U = [Math.cos(ax), Math.sin(ax), 0];
+var V = [-Math.sin(ax)*cf, Math.cos(ax)*cf, sf];
+var AXIS = [U[1]*V[2]-U[2]*V[1], U[2]*V[0]-U[0]*V[2], U[0]*V[1]-U[1]*V[0]];
+/* 上下拖动改变环的倾角（视角）：0°~180° 全范围，90° 为正俯视，>90° 为从下方仰视 */
+function setAxis(deg){
+  RING.axis = Math.min(180, Math.max(0, deg));
+  ax = RING.axis * Math.PI/180;
+  U = [Math.cos(ax), Math.sin(ax), 0];
+  V = [-Math.sin(ax)*cf, Math.cos(ax)*cf, sf];
+  AXIS = [U[1]*V[2]-U[2]*V[1], U[2]*V[0]-U[0]*V[2], U[0]*V[1]-U[1]*V[0]];
+}
+
+var cv = document.getElementById('stage'), ctx = cv.getContext('2d');
+var W = 0, H = 0, K = 1, OX = 0, OY = 0, headLayer = null, labelLayer = null;
+function d2sx(x){ return OX + x*K; }
+function d2sy(y){ return OY + y*K; }
+
+/* 命中检测：记录每一帧每张卡片在屏幕上的平行四边形几何 */
+var hitRects = [];
+
+function fitText(x,str,font,weight,cap,cx,capTop,targetW,color,align){
+  var probe = 100; x.font = weight+' '+probe+'px '+font;
+  var m = x.measureText('H'); var capUnit = (m.actualBoundingBoxAscent||71)/probe; var size = cap/capUnit;
+  x.font = weight+' '+size+'px '+font; var mm = x.measureText(str);
+  var inkW = (mm.actualBoundingBoxRight||mm.width) + (mm.actualBoundingBoxLeft||0);
+  var sx = targetW ? targetW/inkW : 1;
+  x.save(); x.fillStyle = color; x.textBaseline = 'alphabetic';
+  x.translate(cx, capTop+cap); x.scale(sx,1); x.textAlign = align||'center';
+  var left = (mm.actualBoundingBoxLeft||0);
+  x.fillText(str, align==='left' ? left : 0, 0); x.restore(); return inkW*sx;
+}
+function buildHead(){
+  headLayer = mkc(Math.max(1,W), Math.max(1,H)); var x = headLayer.getContext('2d');
+  for (var i=0;i<HEAD.length;i++){ var h = HEAD[i]; fitText(x, h.s, SANS, '700', CAP*K, d2sx(1481), d2sy(h.top), h.w*K, h.fill); }
+}
+function buildLabels(){
+  labelLayer = mkc(Math.max(1,W), Math.max(1,H)); var x = labelLayer.getContext('2d');
+  var cap = SMALL*K, dim = '#b0b0b0', pad = 88*K;
+  x.save(); x.fillStyle = dim; x.textBaseline = 'alphabetic'; x.textAlign = 'left';
+  x.font = '400 ' + (cap/0.717) + 'px ' + SANS;
+  if (x.letterSpacing !== undefined) x.letterSpacing = (0.03*cap)+'px';
+  x.fillText(LABEL.top, pad, pad+cap);
+  x.fillText(LABEL.year, pad, H-pad);
+  x.textAlign = 'right'; x.fillText(LABEL.brand, W-pad, H-pad);
+  x.restore();
+  var pitch = 33*K;
+  for (var i=0;i<LABEL.left.length;i++) fitText(x, LABEL.left[i], SANS, '500', cap, d2sx(344), d2sy(1148)+i*pitch, 0, '#ffffff', 'left');
+  for (var j=0;j<LABEL.right.length;j++) fitText(x, LABEL.right[j], SANS, '500', cap, d2sx(2310), d2sy(932)+j*32.5*K, 0, '#ffffff', 'left');
+}
+function resize(){
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = Math.round(window.innerWidth*dpr); H = Math.round(window.innerHeight*dpr);
+  cv.width = W; cv.height = H;
+  var S = Math.min(W, H*DASP); K = S/DW; OX = (W-DW*K)/2; OY = (H-DH*K)/2;
+  buildHead(); buildLabels(); initStars(); bg.horizon = null; bg.view = null;
+}
+
+function project(p){
+  var k = RING.a*K*RING.dist*(RING.zoom||1)/(RING.dist-p[2]);
+  return [ d2sx(RING.cx)+k*p[0], d2sy(RING.cy)+k*p[1], k ];
+}
+function roundRectPath(x,w,h,r){
+  x.beginPath(); x.moveTo(-w/2+r,-h/2);
+  x.lineTo(w/2-r,-h/2); x.quadraticCurveTo(w/2,-h/2,w/2,-h/2+r);
+  x.lineTo(w/2,h/2-r);  x.quadraticCurveTo(w/2,h/2,w/2-r,h/2);
+  x.lineTo(-w/2+r,h/2); x.quadraticCurveTo(-w/2,h/2,-w/2,h/2-r);
+  x.lineTo(-w/2,-h/2+r);x.quadraticCurveTo(-w/2,-h/2,-w/2+r,-h/2); x.closePath();
+}
+function drawTile(i, psi){
+  var c = Math.cos(psi), s = Math.sin(psi);
+  var C  = [c*U[0]+s*V[0], c*U[1]+s*V[1], c*U[2]+s*V[2]];
+  var T  = [-s*U[0]+c*V[0], -s*U[1]+c*V[1], -s*U[2]+c*V[2]];
+  var h  = RING.tile/(2*RING.a);
+  var p0 = project(C);
+  var pT = project([C[0]+T[0]*h, C[1]+T[1]*h, C[2]+T[2]*h]);
+  var pA = project([C[0]+AXIS[0]*h, C[1]+AXIS[1]*h, C[2]+AXIS[2]*h]);
+  var ex = pT[0]-p0[0], ey = pT[1]-p0[1], fx = pA[0]-p0[0], fy = pA[1]-p0[1];
+  if (Math.abs(ex*fy - ey*fx) < 0.4) return;
+  var facing = C[2] > 0;
+  var img = (facing ? TEX.front : TEX.back)[i % TEX.front.length];
+  /* 修正旋转投影造成的上下颠倒/镜像：让每张卡片在任何角度都正立显示 */
+  if (fy < 0){ fx = -fx; fy = -fy; }   /* 纵向轴朝下则翻正，消除上下颠倒 */
+  if (ex < 0){ ex = -ex; ey = -ey; }   /* 横向轴反向则翻正，消除左右镜像 */
+  /* 悬停高亮：放大当前卡片，并把命中几何同步放大，使其更容易点中 */
+  var isHover = (i === hoverIdx);
+  var gsc = isHover ? 1.12 : 1.0;
+  var hx = ex*gsc, hy = ey*gsc, gx = fx*gsc, gy = fy*gsc;
+  hitRects.push({ i: i, ox: p0[0], oy: p0[1], ex: hx, ey: hy, fx: gx, fy: gy, half: TS/2 });
+  ctx.save();
+  ctx.setTransform(hx*2/TS, hy*2/TS, gx*2/TS, gy*2/TS, p0[0], p0[1]);
+  if (isHover){ ctx.shadowColor = 'rgba(255,255,255,0.95)'; ctx.shadowBlur = 54*K; }
+  roundRectPath(ctx, TS, TS, TS*RING.radius); ctx.fill(); ctx.clip();
+  ctx.shadowBlur = 0;
+  ctx.drawImage(img, -TS/2, -TS/2, TS, TS);
+  if (isHover){
+    /* 悬停高亮加强：更粗更亮的白色描边 + 青色外发光 + 更强顶部高光，提示"可点击放大" */
+    ctx.globalAlpha = 1; ctx.lineWidth = TS*0.022;
+    ctx.shadowColor = 'rgba(60,180,255,0.9)'; ctx.shadowBlur = 34*K;
+    ctx.strokeStyle = 'rgba(255,255,255,1)';
+    roundRectPath(ctx, TS*0.99, TS*0.99, TS*RING.radius); ctx.stroke();
+    ctx.shadowBlur = 0;
+    var lg = ctx.createLinearGradient(0,-TS/2,0,TS/2);
+    lg.addColorStop(0,'rgba(255,255,255,0.32)'); lg.addColorStop(0.45,'rgba(255,255,255,0)');
+    ctx.fillStyle = lg;
+    roundRectPath(ctx, TS, TS, TS*RING.radius); ctx.fill();
+  }
+  ctx.globalAlpha = 1; ctx.restore();
+  ctx.setTransform(1,0,0,1,0,0);
+}
+
+/* 鼠标交互：指针在画面上时照片环跟随鼠标 X；悬停到卡片时自动减速停住并高亮 */
+var mouseX = null;         /* 0..1 横向位置，用于跟手旋转 */
+var mouseY = null;         /* 0..1 纵向位置，用于背景视差 */
+var mCvX = 0, mCvY = 0;    /* 鼠标在画布设备坐标系中的位置（用于命中检测） */
+var hasMouse = false;      /* 鼠标是否位于画布上方 */
+var hoverIdx = -1;         /* 当前被悬停高亮的卡片下标，-1 表示无 */
+var smoothSpin = 0;        /* 平滑后的环角度，逐帧向目标角缓动 -> 产生"自动慢下来"手感 */
+var cruise = 0;            /* 兼容保留：连续巡游累加角 */
+var followOffset = 0;      /* 拖动累积的旋转偏移，让鼠标跟随与拖动叠加而不互相覆盖 */
+var spinVel = 0;           /* 当前角速度(rad/s)，用于悬停时的惯性减速 */
+window.addEventListener('mousemove', function(e){
+  hasMouse = true;
+  mouseX = e.clientX / window.innerWidth;
+  mouseY = e.clientY / window.innerHeight;
+  var p = clientToCanvas(e.clientX, e.clientY); mCvX = p[0]; mCvY = p[1];
+  /* 只读保护时保留顶部提示条，别把"数据安全警告"跟着提示一起藏掉 */
+  if (!storageBlocked){ var tp=document.getElementById('tip'); if(tp) tp.classList.add('hide'); }
+});
+window.addEventListener('mouseleave', function(){ hasMouse = false; mouseX = null; mouseY = null; setHover(-1); });
+
+/* 切换悬停目标：更新高亮下标并联动光标样式 */
+function setHover(idx){
+  if (idx === hoverIdx) return;
+  hoverIdx = idx;
+  cv.style.cursor = (idx >= 0 && !lb.classList.contains('open')) ? 'pointer' : 'crosshair';
+}
+
+function render(t, dt){
+  ctx.setTransform(1,0,0,1,0,0);
+  drawBackground(t, dt);
+  ctx.imageSmoothingQuality = 'high';
+  var spin = smoothSpin;   /* 使用缓动后的角度，使旋转平滑、悬停时自动停住 */
+  var list = [];
+  hitRects = [];   /* 每帧重置命中几何 */
+  for (var i=0;i<RING.n;i++){
+    var psi = RING.phase*Math.PI/180 - i*2*Math.PI/RING.n + spin;
+    var c = Math.cos(psi), s = Math.sin(psi);
+    list.push({ i:i, psi:psi, z: c*U[2] + s*V[2] });
+  }
+  list.sort(function(a,b){ return a.z - b.z; });
+  var drawnText = false;
+  for (var k=0;k<list.length;k++){
+    if (!drawnText && list[k].z > 0){ ctx.drawImage(headLayer,0,0); drawnText = true; }
+    drawTile(list[k].i, list[k].psi);
+  }
+  if (!drawnText) ctx.drawImage(headLayer,0,0);
+  ctx.drawImage(labelLayer,0,0);
+  /* 绘制完本帧卡片几何后，依据鼠标位置反查悬停卡片，驱动高亮与减速 */
+  var hit = hasMouse ? pickCard(mCvX, mCvY) : -1;
+  setHover(hit);
+}
+
+var t0 = performance.now(), tNow = 0, playing = true, lastNow = t0, tBg = 0;
+function frame(now){
+  var dt = Math.min((now - lastNow)/1000, 0.05); lastNow = now; tBg += dt;
+  if (playing){
+    tNow = ((now - t0)/1000) % DUR;
+    /* 惯性运动：悬停时残余角速度按强阻尼平滑衰减到停稳（减速更明显、停得更稳），
+       其次跟手平滑靠拢并记录实时角速度，最后以低速匀速巡游 */
+    var prevSpin = smoothSpin;
+    if (dragging){
+      /* x 轴阻尼：平滑追随目标角，与 y 轴同款手感 */
+      smoothSpin += (targetSpin - smoothSpin) * (1 - Math.exp(-dt*8));
+      spinVel = (smoothSpin - prevSpin)/Math.max(dt, 1e-3);
+    } else if (hoverIdx >= 0){
+      spinVel *= Math.exp(-dt*5.5);          /* 强阻尼 -> 平滑减速停稳，不再硬停 */
+      smoothSpin += spinVel*dt;
+    } else if (mouseX !== null){
+      var k = 1 - Math.exp(-dt*5.0);
+      smoothSpin += (mouseX*Math.PI*2 - Math.PI + followOffset - smoothSpin)*k;
+      spinVel = (smoothSpin - prevSpin)/Math.max(dt, 1e-3);
+    } else {
+      var cruiseVel = Math.PI*2/DUR;
+      spinVel += (cruiseVel - spinVel)*Math.min(1, dt*1.5);
+      smoothSpin += spinVel*dt;
+    }
+    targetSpin = smoothSpin;
+  }
+  /* y 轴阻尼：拖动中平滑追随目标倾角（有拖尾感），松手后带惯性滑行并逐渐停住 */
+  var prevAxis = smoothAxis;
+  if (dragging){
+    smoothAxis += (targetAxis - smoothAxis) * (1 - Math.exp(-dt*8));
+    axisVel = (smoothAxis - prevAxis)/Math.max(dt, 1e-3);
+  } else if (Math.abs(axisVel) > 0.4){
+    smoothAxis += axisVel*dt;
+    axisVel *= Math.exp(-dt*3.2);
+  }
+  /* 缩放阻尼：平滑追随目标倍率（滚轮/双指），与拖动同款手感 */
+  smoothZoom += (targetZoom - smoothZoom) * (1 - Math.exp(-dt*10));
+  RING.zoom = smoothZoom;
+  setAxis(smoothAxis);
+  render(tBg, dt);
+  requestAnimationFrame(frame);
+}
+window.addEventListener('resize', function(){ resize(); render(0,0); });
+resize(); requestAnimationFrame(frame);
+
+window.__play = function(){ t0 = performance.now() - tNow*1000; playing = true; };
+window.__pause = function(){ playing = false; };
+
+/* =============== 点击命中 + 灯箱查看 =============== */
+/* 把屏幕点击坐标映射到画布设备坐标（canvas 内部按 dpr 放大过） */
+function clientToCanvas(cx, cy){
+  var rect = cv.getBoundingClientRect();
+  var sx = (cx - rect.left) / rect.width  * W;
+  var sy = (cy - rect.top)  / rect.height * H;
+  return [sx, sy];
+}
+/* 命中检测：从最上层（最后绘制）往回找第一个包含该点的卡片 */
+function pickCard(px, py, pad){
+  for (var k = hitRects.length - 1; k >= 0; k--){
+    var r = hitRects[k];
+    if (ALBUMS[r.i] && isSapphireId(ALBUMS[r.i].id) && !sapphireRevealed) continue;   /* 未显示的 Sapphire 卡不可点 */
+    /* 卡片局部 (u,v) -> 屏幕:  p = center + (ex*2/TS)*u + (fx*2/TS)*v  （y 分量同理）
+       逆变换求 u,v；落在 [-half, half] 内即命中 */
+    var a = r.ex * 2 / TS, b = r.fx * 2 / TS;
+    var cc = r.ey * 2 / TS, d = r.fy * 2 / TS;
+    var det = a * d - b * cc;
+    if (Math.abs(det) < 1e-6) continue;
+    var dx = px - r.ox, dy = py - r.oy;
+    var u = ( d * dx - b * dy) / det;
+    var v = (-cc * dx + a * dy) / det;
+    var half = r.half + (pad || 0);
+    if (u >= -half && u <= half && v >= -half && v <= half) return r.i;
+  }
+  return -1;
+}
+/* 触屏命中与鼠标使用同一套投影四边形。
+   pad 是卡片纹理坐标中的边缘容差，因此命中范围随 RING.zoom 和透视投影同步缩放；
+   不再使用固定 CSS 像素的“卡片中心近邻”兜底，避免缩放后仍在旧中心区域误判。 */
+function pickCardTouch(px, py){
+  return pickCard(px, py, TS * 0.045);
+}
+
+/* =============== 灯箱 = 相册浏览器：点击环上相册卡片进入，浏览相册内多张照片 =============== */
+var lb = document.getElementById('lightbox');
+var lbImg = document.getElementById('lb-img');
+var lbCap = document.getElementById('lb-cap');
+var lbCount = document.getElementById('lb-count');
+var lbAlbumName = document.getElementById('lb-album');
+var curAlbum = -1;   /* 当前打开的相册下标 */
+var curPhoto = 0;    /* 相册内当前照片下标 */
+
+/* 区分"点击卡片"与"拖动旋转"：按下瞬间就锁定命中的卡片，
+   这样即便环在按下到抬起之间轻微转动、或鼠标抖动，也能稳定点中（PC 端尤其关键） */
+var downX = 0, downY = 0, downTime = 0, downHit = -1;
+/* —— 触屏/鼠标拖动旋转：按住卡片外的任意位置左右拖动即可转动照片环，松手带惯性 —— */
+var dragging = false, dragStartX = 0, dragStartY = 0, dragStartSpin = 0, dragStartAxis = 25.5, dragLastX = 0, dragLastT = 0;
+var targetAxis = 25.5, smoothAxis = 25.5, axisVel = 0;   /* y 轴阻尼：目标角、平滑角、松手滑行角速度 */
+var targetZoom = 1, smoothZoom = 1;                       /* 环缩放：滚轮/双指目标值 + 阻尼平滑 */
+var targetSpin = 0;                                        /* x 轴阻尼：拖动目标角（非拖动时始终与 smoothSpin 同步） */
+var DRAG_SENS = Math.PI * 3.0;   /* 拖满一屏宽对应的旋转弧度 */
+
+cv.addEventListener('pointerdown', function(e){
+  dragging = false; axisVel = 0;   /* 自愈：清除残留手势状态，避免点击按钮后拖动失灵 */
+  if (document.activeElement && document.activeElement !== document.body &&
+      document.activeElement.getAttribute && document.activeElement.getAttribute('contenteditable') === 'true'){
+    document.activeElement.blur();
+  }
+  /* 手指比鼠标抖得多：触摸用更宽松的阈值，否则轻轻一点就被当成拖动，导致"点不开相册" */
+  var touch = (e.pointerType === 'touch' || e.pointerType === 'pen');
+  dragSlop = touch ? 20 : 10;      /* 超过它才算"开始拖动" */
+  tapSlop  = touch ? 30 : 14;      /* 抬起时位移小于它才算"点击" */
+  lastPointerDownAt = Date.now();
+  downX = e.clientX; downY = e.clientY; downTime = Date.now(); gestureStartAt = Date.now();
+  var p = clientToCanvas(e.clientX, e.clientY);
+  downHit = touch ? pickCardTouch(p[0], p[1]) : pickCard(p[0], p[1]);
+  tapDiag('pointerdown type=' + e.pointerType + ' hit=' + downHit + ' rects=' + hitRects.length + ' albums=' + ALBUMS.length);
+  /* 捕获当前指针，避免手指轻微滑出 canvas 后丢失 pointerup */
+  try { cv.setPointerCapture(e.pointerId); } catch(err) {}
+  /* 开始潜在拖动：先不置 dragging，等移动超过阈值再确认为拖，避免误伤单击 */
+  dragStartX = dragLastX = e.clientX;
+  dragStartY = e.clientY;
+  dragStartAxis = targetAxis;
+  dragStartSpin = targetSpin;
+  dragLastT = performance.now();
+});
+cv.addEventListener('pointermove', function(e){
+  if (!dragging && !downTime) return;
+  var moved = Math.abs(e.clientX - downX) + Math.abs(e.clientY - downY);
+  if (!dragging && moved > dragSlop){
+    dragging = true; mouseX = null; hasMouse = false;   /* 拖动期间不跟手/不巡游 */
+    setHover(-1);
+  }
+  if (dragging){
+    var target = dragStartSpin - (e.clientX - dragStartX) / window.innerWidth * DRAG_SENS;
+    targetSpin = target;
+    targetAxis = dragStartAxis - (e.clientY - dragStartY) / window.innerHeight * 180;  /* 上拖抬高视角，一屏拖满 180° */
+    if (mouseX !== null) followOffset = target - (mouseX * Math.PI * 2 - Math.PI);  /* 跟随目标叠加拖动量，防松手弹回 */
+    /* 不在这里清 downTime：手指抖动导致的小幅"拖动"仍应在抬起时算作点击 */
+  }
+}, { passive: true });
+function endDrag(){
+  if (dragging){ dragging = false; spinVel *= 0.35; axisVel *= 0.5; }    /* 松手：保留部分惯性自然衰减 */
+  downTime = 0;
+}
+window.addEventListener('pointerup', endDrag);
+window.addEventListener('pointercancel', endDrag);
+
+/* —— 兜底：不支持 PointerEvent 的移动浏览器改用 Touch 事件驱动同一套拖动逻辑 —— */
+if (!window.PointerEvent){
+  cv.addEventListener('touchstart', function(e){
+    var t=e.changedTouches[0]; tStartX=t.clientX; tStartY=t.clientY;
+    dragSlop = 20; tapSlop = 30;   /* 没有 PointerEvent 的浏览器，同样放宽手指容差 */
+    downX=t.clientX; downY=t.clientY; downTime=Date.now();
+    dragStartX=dragLastX=t.clientX; dragStartY=t.clientY; dragStartSpin=targetSpin; dragStartAxis=targetAxis; dragLastT=performance.now();
+    var p=clientToCanvas(t.clientX,t.clientY); downHit=pickCard(p[0],p[1]);
+  }, {passive:true});
+  cv.addEventListener('touchmove', function(e){
+    var t=e.changedTouches[0];
+    var moved=Math.abs(t.clientX-downX)+Math.abs(t.clientY-downY);
+    if(!dragging && moved>dragSlop){ dragging=true; mouseX=null; hasMouse=false; setHover(-1); }
+    if(dragging){
+      var target=dragStartSpin-(t.clientX-dragStartX)/window.innerWidth*DRAG_SENS;
+      targetSpin = target;
+      targetAxis = dragStartAxis-(t.clientY-dragStartY)/window.innerHeight*180;
+    }
+  }, {passive:true});
+  window.addEventListener('touchend', endDrag);
+  window.addEventListener('touchcancel', endDrag);
+}
+/* 触摸起点记录：不依赖 pointerdown。微信 X5 里 pointer 事件可能缺席或坐标不可信，
+   而 touchstart 一定会有，用它兜底记录起点，后面的 touchend 才能算出位移。 */
+cv.addEventListener('touchstart', function(e){
+  if (e.touches.length !== 1) return;      /* 双指缩放不在这里处理 */
+  var t = e.touches[0];
+  dragSlop = 20; tapSlop = 30;
+  downX = t.clientX; downY = t.clientY; downTime = Date.now(); gestureStartAt = Date.now();
+  var p = clientToCanvas(t.clientX, t.clientY);
+  downHit = pickCardTouch(p[0], p[1]);
+  tapDiag('touchstart hit=' + downHit + ' rects=' + hitRects.length + ' albums=' + ALBUMS.length);
+  dragStartX = t.clientX; dragStartY = t.clientY;
+  dragStartSpin = targetSpin; dragStartAxis = targetAxis;
+}, { passive: true });
+
+var lastPointerUpAt = 0;
+var lastPointerDownAt = 0;
+var lastOpenAt = 0;
+var lastGestureEndAt = 0;
+/* 手势起点：单独记一份，不用 downTime。
+   downTime 在 window 的 pointerup（endDrag）里会被清零，
+   如果拿它判断"有没有起点"，touchend 就会把一次拖动误判成点击。 */
+var gestureStartAt = 0;
+var dragSlop = 10, tapSlop = 14;
+
+/* 抬起时判定"这是一次点击"：位移与耗时都在容差内，才打开命中的相册 */
+function finishTap(x, y, moved, elapsed){
+  lastGestureEndAt = Date.now();
+  var started = gestureStartAt;
+  gestureStartAt = 0;                      /* 一次手势只判定一次 */
+  if (lb.classList.contains('open')){ downHit = -1; return; }
+  if (!started) return;                    /* 没有记录到起点，不敢当成点击 */
+  if (moved > tapSlop || elapsed > 800){ downHit = -1; return; }
+  /* 以抬起位置重新命中当前帧的卡片，避免动画/缩放期间 downHit 指向旧位置；
+     若手指轻微滑出卡片，再回退到按下时锁定的卡片。 */
+  var p = clientToCanvas(x, y);
+  var releaseHit = pickCardTouch(p[0], p[1]);
+  var hit = releaseHit >= 0 ? releaseHit : downHit;
+  tapDiag('finishTap moved=' + Math.round(moved) + 'ms=' + elapsed + ' release=' + releaseHit + ' down=' + downHit + ' chosen=' + hit);
+  if (hit >= 0){ lastOpenAt = Date.now(); openAlbum(hit); }
+  downHit = -1;
+}
+
+/* 兼容部分 Android 浏览器未正常派发 pointerup/touchend 的情况：
+   使用浏览器最终 click 坐标再命中一次；若前面的通道已打开，则短时间内抑制重复触发。 */
+cv.addEventListener('click', function(e){
+  if (lb.classList.contains('open')) return;
+  if (Date.now() - lastOpenAt < 700) return;
+  var p = clientToCanvas(e.clientX, e.clientY);
+  var hit = pickCardTouch(p[0], p[1]);
+  tapDiag('click#1 hit=' + hit + ' rects=' + hitRects.length);
+  if (hit >= 0){ lastOpenAt = Date.now(); openAlbum(hit); }
+});
+
+/* 微信 X5 等内核里，pointer 事件偶尔给出 (0,0) 或直接 pointercancel，
+   所以 pointer 通道只作为"锦上添花"，真正的判定交给 touch 通道。 */
+cv.addEventListener('pointerup', function(e){
+  lastPointerUpAt = Date.now();
+  if (!e.clientX && !e.clientY) return;   /* 坐标不可信，交给 touchend */
+  finishTap(e.clientX, e.clientY,
+            Math.abs(e.clientX - downX) + Math.abs(e.clientY - downY),
+            gestureStartAt ? Date.now() - gestureStartAt : 0);
+});
+
+/* 兜底 1：touchend 的坐标最可靠，始终作为主判定通道（灯箱已打开时 finishTap 会直接返回） */
+cv.addEventListener('touchend', function(e){
+  var t = e.changedTouches && e.changedTouches[0];
+  if (!t || !gestureStartAt) return;
+  finishTap(t.clientX, t.clientY,
+            Math.abs(t.clientX - downX) + Math.abs(t.clientY - downY),
+            Date.now() - gestureStartAt);
+}, { passive: true });
+
+/* 额外兜底：部分 Android WebView/浏览器在指针捕获后，不会把 touchend 正常派发到 canvas。
+   在 window 捕获阶段接管一次；finishTap 内部会清空 gestureStartAt，避免重复打开。 */
+window.addEventListener('touchend', function(e){
+  var t = e.changedTouches && e.changedTouches[0];
+  if (!t || !gestureStartAt || lb.classList.contains('open')) return;
+  finishTap(t.clientX, t.clientY,
+            Math.abs(t.clientX - downX) + Math.abs(t.clientY - downY),
+            Date.now() - gestureStartAt);
+}, { passive: true, capture: true });
+
+/* 兜底 2：如果触摸事件没有完成判定，最后还有 click */
+cv.addEventListener('click', function(e){
+  if (lb.classList.contains('open')) return;
+  if (Date.now() - lastOpenAt < 900) return;       /* 刚才已经打开过，别开第二次 */
+  /* 只有真正打开过才去重；触摸判定没命中时，允许 click 再按抬起坐标补判一次 */
+  var p = clientToCanvas(e.clientX, e.clientY);
+  var hit = pickCardTouch(p[0], p[1]);
+  tapDiag('click#2 hit=' + hit + ' rects=' + hitRects.length);
+  if (hit >= 0){ lastOpenAt = Date.now(); openAlbum(hit); }
+});
+
+/* pointercancel 不要清掉起点：X5 里 tap 也可能紧跟一个 pointercancel，
+   清掉就再也判不出"这是一次点击"了 */
+cv.addEventListener('pointercancel', function(){ dragging = false; });
+cv.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+
+/* —— 缩放：PC 滚轮 / 手机双指捏合，带阻尼平滑 —— */
+var ZOOM_MIN = 0.5, ZOOM_MAX = 2.0;
+cv.addEventListener('wheel', function(e){
+  if (lb.classList.contains('open')) return;   /* 灯箱内不缩放 */
+  e.preventDefault();
+  var f = Math.exp(-e.deltaY * 0.0014);        /* 向上滚=放大，向下滚=缩小（与地图/浏览器习惯一致） */
+  targetZoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, targetZoom * f));
+}, { passive: false });
+
+var pinchStartDist = 0, pinchStartZoom = 1;
+cv.addEventListener('touchstart', function(e){
+  if (e.touches.length === 2){
+    /* 双指捏合开始：取消单指拖动手势，记录基准距离与倍率 */
+    dragging = false; downTime = 0;
+    var dx = e.touches[0].clientX - e.touches[1].clientX;
+    var dy = e.touches[0].clientY - e.touches[1].clientY;
+    pinchStartDist = Math.sqrt(dx*dx + dy*dy);
+    pinchStartZoom = targetZoom;
+  }
+}, { passive: true });
+cv.addEventListener('touchmove', function(e){
+  if (e.touches.length !== 2 || !pinchStartDist) return;
+  e.preventDefault();
+  var dx = e.touches[0].clientX - e.touches[1].clientX;
+  var dy = e.touches[0].clientY - e.touches[1].clientY;
+  var d = Math.sqrt(dx*dx + dy*dy);
+  if (d > 0){
+    targetZoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, pinchStartZoom * d / pinchStartDist));
+  }
+}, { passive: false });
+cv.addEventListener('touchend', function(e){ if (e.touches.length < 2) pinchStartDist = 0; }, { passive: true });
+cv.addEventListener('touchcancel', function(){ pinchStartDist = 0; }, { passive: true });
+
+/* —— 可编辑照片名：修改后写回当前相册的当前照片并持久化，编辑中不触发翻页/关闭 —— */
+lbCap.setAttribute('data-editing', '0');
+lbCap.addEventListener('pointerdown', function(e){ e.stopPropagation(); });
+lbCap.addEventListener('focus', function(){ lbCap.setAttribute('data-editing','1'); });
+lbCap.addEventListener('blur', function(){
+  lbCap.setAttribute('data-editing','0');
+  var al = (curAlbum >= 0 && ALBUMS[curAlbum]) ? ALBUMS[curAlbum] : null;
+  if (al && al.photos && al.photos[curPhoto]){
+    var v = (lbCap.textContent || '').replace(/\s+/g,' ').trim();
+    if (v){ if (v !== al.photos[curPhoto].name){ al.photos[curPhoto].name = v; saveAlbumAt(curAlbum, '已保存照片名字'); } }
+    else { lbCap.textContent = al.photos[curPhoto].name || ('照片 ' + (curPhoto+1)); }
+  }
+});
+/* —— 灯箱内照片缩放/平移：滚轮与双指缩放（1x~6x），双击复位，放大后拖动平移 —— */
+var photoZ = 1, photoPX = 0, photoPY = 0;
+var lbZoomState = { pinchDist: 0, pinchZ: 1, dragOn: false, dragX: 0, dragY: 0, baseX: 0, baseY: 0 };
+function applyPhotoTransform(){
+  lbImg.style.transform = 'translate(' + photoPX + 'px,' + photoPY + 'px) scale(' + photoZ + ')';
+  lbImg.style.cursor = photoZ > 1 ? 'grab' : 'default';
+}
+function resetPhotoZoom(){
+  photoZ = 1; photoPX = 0; photoPY = 0; applyPhotoTransform();
+}
+lb.addEventListener('wheel', function(e){
+  if (!lbImg.src || lbImg.style.opacity === '0') return;
+  e.preventDefault();
+  var f = Math.exp(-e.deltaY * 0.0016);
+  photoZ = Math.min(6, Math.max(1, photoZ * f));
+  if (photoZ === 1){ photoPX = 0; photoPY = 0; }
+  applyPhotoTransform();
+}, { passive: false });
+/* 双指捏合（灯箱内） */
+lb.addEventListener('touchstart', function(e){
+  if (e.touches.length === 2){
+    var dx = e.touches[0].clientX - e.touches[1].clientX, dy = e.touches[0].clientY - e.touches[1].clientY;
+    lbZoomState.pinchDist = Math.sqrt(dx*dx + dy*dy);
+    lbZoomState.pinchZ = photoZ;
+  }
+}, { passive: true });
+lb.addEventListener('touchmove', function(e){
+  if (e.touches.length === 2 && lbZoomState.pinchDist){
+    e.preventDefault();
+    var dx = e.touches[0].clientX - e.touches[1].clientX, dy = e.touches[0].clientY - e.touches[1].clientY;
+    var d = Math.sqrt(dx*dx + dy*dy);
+    if (d > 0){
+      photoZ = Math.min(6, Math.max(1, lbZoomState.pinchZ * d / lbZoomState.pinchDist));
+      if (photoZ === 1){ photoPX = 0; photoPY = 0; }
+      applyPhotoTransform();
+    }
+  }
+}, { passive: false });
+lb.addEventListener('touchend', function(){ lbZoomState.pinchDist = 0; }, { passive: true });
+/* 放大后拖动平移（鼠标） */
+lbImg.addEventListener('pointerdown', function(e){
+  if (photoZ <= 1) return;
+  e.stopPropagation();
+  lbZoomState.dragOn = true; lbZoomState.dragX = e.clientX; lbZoomState.dragY = e.clientY;
+  lbZoomState.baseX = photoPX; lbZoomState.baseY = photoPY;
+  lbImg.style.cursor = 'grabbing';
+});
+window.addEventListener('pointermove', function(e){
+  if (!lbZoomState.dragOn) return;
+  photoPX = lbZoomState.baseX + (e.clientX - lbZoomState.dragX);
+  photoPY = lbZoomState.baseY + (e.clientY - lbZoomState.dragY);
+  applyPhotoTransform();
+});
+window.addEventListener('pointerup', function(){
+  if (lbZoomState.dragOn){ lbZoomState.dragOn = false; lbImg.style.cursor = photoZ > 1 ? 'grab' : 'default'; }
+});
+lbImg.addEventListener('dblclick', resetPhotoZoom);
+
+/* —— 可编辑相册名：点击灯箱顶部相册名即可改名，失焦或回车保存 —— */
+lbAlbumName.addEventListener('pointerdown', function(e){ e.stopPropagation(); });
+lbAlbumName.addEventListener('keydown', function(e){
+  if (e.key === 'Enter'){ e.preventDefault(); lbAlbumName.blur(); }
+  e.stopPropagation();
+});
+lbAlbumName.addEventListener('blur', function(){
+  var al = (curAlbum >= 0 && ALBUMS[curAlbum]) ? ALBUMS[curAlbum] : null;
+  if (!al) return;
+  var v = (lbAlbumName.textContent || '').replace(/\s+/g,' ').trim();
+  if (v){
+    if (v !== al.name){ al.name = v; saveAlbumAt(curAlbum, '已保存相册名'); }
+  } else {
+    lbAlbumName.textContent = al.name || ('相册 ' + (curAlbum+1));
+  }
+});
+
+lbCap.addEventListener('keydown', function(e){
+  if (e.key === 'Enter'){ e.preventDefault(); lbCap.blur(); }   /* 回车=保存并退出编辑 */
+  e.stopPropagation();                                          /* 编辑时字母/空格不被全局快捷键拦截 */
+});
+
+/* —— 可编辑照片感想：点击灯箱下方感想区即可书写，失焦或回车保存并持久化 —— */
+/* 编辑互斥与打开手势保护：
+   1) 打开相册的触摸尾事件不得聚焦任何可编辑字段；
+   2) 相册名、照片名、感想始终只允许一个字段处于编辑状态。 */
+/* 在 pointerdown 捕获阶段阻止打开手势落到可编辑字段；
+   focusin 作为键盘/辅助技术触发焦点的第二道保护。 */
+lb.addEventListener('pointerdown', function(e){
+  var target = e.target;
+  if (Date.now() - lastOpenAt < 1200 && target &&
+      target.getAttribute && target.getAttribute('contenteditable') === 'true'){
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+}, true);
+
+lb.addEventListener('focusin', function(e){
+  var target = e.target;
+  if (!target || target.getAttribute('contenteditable') !== 'true') return;
+  if (Date.now() - lastOpenAt < 1200){
+    target.blur();
+    return;
+  }
+  [lbAlbumName, lbCap, lbNote].forEach(function(el){
+    if (el && el !== target && document.activeElement === el) el.blur();
+  });
+}, true);
+
+var lbNote = document.getElementById('lb-note');
+if (lbNote){
+  lbNote.addEventListener('pointerdown', function(e){ e.stopPropagation(); });
+  lbNote.addEventListener('keydown', function(e){
+    if (e.key === 'Enter'){ e.preventDefault(); lbNote.blur(); }
+    e.stopPropagation();
+  });
+  lbNote.addEventListener('blur', function(){
+    var al = (curAlbum >= 0 && ALBUMS[curAlbum]) ? ALBUMS[curAlbum] : null;
+    var ph = (al && al.photos && al.photos[curPhoto]) ? al.photos[curPhoto] : null;
+    if (!ph) return;
+    var v = (lbNote.textContent || '').replace(/\n{3,}/g,'\n\n').trim();
+    if (v !== (ph.note || '')){ ph.note = v; saveAlbumAt(curAlbum, '已保存感想'); }
+  });
+}
+
+var lbPhotoToken = 0;   /* 照片切换令牌：丢弃过期的异步切换，防止串图 */
+function showAlbumPhoto(ai, pi){
+  var prevAi = curAlbum, prevPi = curPhoto;
+  curAlbum = ai;
+  var al = ALBUMS[ai];
+  if (!al){ return; }
+  if (lbAlbumName) lbAlbumName.textContent = al.name || ('相册 ' + (ai+1));
+  var n = (al.photos ? al.photos.length : 0);
+  if (n === 0){
+    lbPhotoToken++;
+    lbImg.removeAttribute('src');
+    lbCap.textContent = '这个相册还是空的';
+    if (lbNote) lbNote.textContent = '';
+    lbCount.textContent = '点右上角「上传照片」往里存照片';
+    syncStrip(ai, 0);
+    return;
+  }
+  curPhoto = ((pi % n) + n) % n;
+  var ph = al.photos[curPhoto];
+  /* 预解码后再设图，避免异步加载造成的闪黑与快速切换串图（无过渡动画） */
+  var token = ++lbPhotoToken;
+  var pre = new Image();
+  var guard = setTimeout(function(){        /* 弱网兜底：4 秒还没解码完也先显示 */
+    if (token !== lbPhotoToken) return;
+    lbImg.src = ph.src;
+  }, 4000);
+  pre.onload = function(){
+    clearTimeout(guard);
+    if (token !== lbPhotoToken) return;
+    lbImg.src = ph.src;
+  };
+  pre.onerror = function(){
+    clearTimeout(guard);
+    if (token !== lbPhotoToken) return;
+    lbImg.src = ph.src;
+  };
+  pre.src = ph.src;
+  resetPhotoZoom();
+  lbCap.textContent = ph.name || ('照片 ' + (curPhoto+1));
+  if (lbNote) lbNote.textContent = ph.note || '';
+  var num = ('0' + (curPhoto+1)).slice(-2);
+  var total = ('0' + n).slice(-2);
+  lbCount.textContent = '第 ' + num + ' 张 / 本相册共 ' + total + ' 张';
+  syncStrip(ai, curPhoto);
+}
+function openAlbum(ai){
+  if (ai < 0 || ai >= ALBUMS.length){ tapDiag('openAlbum rejected index=' + ai + ' albums=' + ALBUMS.length); return; }
+  tapDiag('OPEN SUCCESS index=' + ai + ' name=' + (ALBUMS[ai].name || '?') + ' photos=' + ((ALBUMS[ai].photos || []).length));
+  showAlbumPhoto(ai, 0);
+  lastOpenAt = Date.now(); /* 记录灯箱出现时间，屏蔽 Android 触摸后的合成 click */
+  lb.classList.add('open');
+  var lbStyle = window.getComputedStyle(lb), lbRect = lb.getBoundingClientRect();
+  tapDiag('LB NOW class=' + lb.className + ' display=' + lbStyle.display + ' z=' + lbStyle.zIndex + ' size=' + Math.round(lbRect.width) + 'x' + Math.round(lbRect.height));
+  setTimeout(function(){
+    var st = window.getComputedStyle(lb), rc = lb.getBoundingClientRect();
+    tapDiag('LB +300ms class=' + lb.className + ' display=' + st.display + ' size=' + Math.round(rc.width) + 'x' + Math.round(rc.height));
+  }, 300);
+  setHover(-1); cv.style.cursor = 'default';
+  window.__pause();               /* 查看相册时暂停背景动画 */
+}
+function openLightbox(ai){ openAlbum(ai); }   /* 兼容别名 */
+function closeLightbox(){
+  /* 防止 Android 在打开相册的同一轮触摸手势中，把合成 click/残留事件
+     误判为关闭操作。统一在关闭入口拦截，而不只依赖背景 click 监听器。 */
+  var sinceOpen = Date.now() - lastOpenAt;
+  if (lastOpenAt && sinceOpen >= 0 && sinceOpen < 1200){
+    tapDiag('CLOSE BLOCKED sinceOpen=' + sinceOpen + 'ms');
+    return;
+  }
+  tapDiag('CLOSE EXECUTED sinceOpen=' + sinceOpen + 'ms');
+  lb.classList.remove('open');
+  curAlbum = -1; curPhoto = 0;
+  stopSlide();
+  var strip = document.getElementById('lb-strip');
+  if (strip){ strip.style.display = 'none'; strip.innerHTML = ''; strip.removeAttribute('data-album'); }
+  window.__play();                /* 关闭后恢复动画 */
+}
+
+/* —— 胶片条：灯箱底部缩略图导航 —— */
+function syncStrip(ai, active){
+  var strip = document.getElementById('lb-strip');
+  if (!strip) return;
+  var al = ALBUMS[ai];
+  var photos = (al && al.photos) || [];
+  if (photos.length <= 1){ strip.style.display = 'none'; strip.innerHTML = ''; strip.removeAttribute('data-album'); return; }
+  if (strip.getAttribute('data-album') !== String(ai)){
+    strip.innerHTML = '';
+    strip.setAttribute('data-album', String(ai));
+    for (var i = 0; i < photos.length; i++){
+      var im = document.createElement('img');
+      im.className = 'lb-thumb';
+      im.src = photos[i].thumb || photos[i].src;
+      im.alt = photos[i].name || ('照片 ' + (i + 1));
+      im.loading = 'lazy';
+      im.addEventListener('click', (function(idx){ return function(){ showAlbumPhoto(ai, idx); }; })(i));
+      strip.appendChild(im);
+    }
+  }
+  strip.style.display = 'flex';
+  var kids = strip.children;
+  for (var k = 0; k < kids.length; k++) kids[k].classList.toggle('on', k === active);
+  var cur = kids[active];
+  if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest', inline: 'center' });
+}
+
+/* —— 相册顺序：按创建时间（老数据从 id 时间戳推断，保证刷新后不乱） —— */
+function albumOrderCompare(a, b){
+  return albumCreatedAt(a) - albumCreatedAt(b);
+}
+function indexOfAlbumId(id){
+  for (var i = 0; i < ALBUMS.length; i++) if (ALBUMS[i] && ALBUMS[i].id === id) return i;
+  return -1;
+}
+
+/* —— 保存当前照片的原图 —— */
+function saveCurrentPhoto(){
+  if (curAlbum < 0 || !ALBUMS[curAlbum]) return;
+  var al = ALBUMS[curAlbum];
+  var ph = al.photos && al.photos[curPhoto];
+  if (!ph || !ph.src){ showToast('这个位置没有照片'); return; }
+  var m = /^data:image\/(\w+)/.exec(ph.src);
+  var ext = m ? m[1].replace('jpeg', 'jpg') : ((/\.(\w{2,5})(\?|$)/.exec(ph.src) || [])[1] || 'jpg');
+  var a = document.createElement('a');
+  a.download = (ph.name || ('照片' + (curPhoto + 1))) + '.' + ext;
+  a.href = ph.src;
+  document.body.appendChild(a); a.click();
+  setTimeout(function(){ if (a.parentNode) a.parentNode.removeChild(a); }, 500);
+  showToast('已保存原图：' + a.download);
+}
+
+/* —— 搜索：相册名 / 照片名 / 感想 —— */
+var searchBtnEl = document.getElementById('search-btn');
+var searchPanel = document.getElementById('search-panel');
+var searchInput = document.getElementById('search-input');
+var searchResults = document.getElementById('search-results');
+var searchClose = document.getElementById('search-close');
+
+function openSearch(){
+  if (!searchPanel) return;
+  searchPanel.classList.add('open');
+  if (searchInput){
+    searchInput.value = '';
+    setTimeout(function(){ try{ searchInput.focus(); }catch(e){} }, 30);
+  }
+  if (searchResults) searchResults.innerHTML = '<div id="search-empty">输入关键词，可搜索相册名、照片名或感想</div>';
+}
+function closeSearch(){ if (searchPanel) searchPanel.classList.remove('open'); }
+function renderSearch(rows){
+  if (!searchResults) return;
+  searchResults.innerHTML = '';
+  if (!rows.length){ searchResults.innerHTML = '<div id="search-empty">没有找到匹配的相册、照片或感想</div>'; return; }
+  rows.forEach(function(r){
+    var row = document.createElement('div'); row.className = 'search-row';
+    var img = document.createElement('img'); img.src = r.thumb || ''; img.alt = '';
+    var box = document.createElement('div'); box.className = 'search-text';
+    var t = document.createElement('div'); t.className = 'search-title'; t.textContent = r.title;
+    var s = document.createElement('div'); s.className = 'search-sub'; s.textContent = r.sub;
+    box.appendChild(t); box.appendChild(s);
+    row.appendChild(img); row.appendChild(box);
+    row.addEventListener('click', function(){
+      closeSearch();
+      openAlbum(r.ai);
+      if (r.pi) showAlbumPhoto(r.ai, r.pi);
+    });
+    searchResults.appendChild(row);
+  });
+}
+function doSearch(){
+  var q = (searchInput && searchInput.value || '').trim().toLowerCase();
+  if (!q) { renderSearch([]); return; }
+  var rows = [];
+  for (var i = 0; i < ALBUMS.length; i++){
+    var a = ALBUMS[i];
+    if (!a) continue;
+    var an = String(a.name || '');
+    if (an.toLowerCase().indexOf(q) >= 0){
+      rows.push({ ai: i, pi: 0, title: an, sub: '相册 · ' + ((a.photos || []).length) + ' 张', thumb: coverSourceOf(i) });
+    }
+    var ps = a.photos || [];
+    for (var j = 0; j < ps.length; j++){
+      var p = ps[j] || {};
+      var name = String(p.name || ''), note = String(p.note || '');
+      if (name.toLowerCase().indexOf(q) >= 0 || note.toLowerCase().indexOf(q) >= 0){
+        rows.push({
+          ai: i, pi: j,
+          title: name || ('照片 ' + (j + 1)),
+          sub: an + (note ? ' · ' + note.slice(0, 40) : ''),
+          thumb: p.thumb || p.src
+        });
+      }
+    }
+    if (rows.length > 80) break;
+  }
+  renderSearch(rows.slice(0, 80));
+}
+if (searchBtnEl) searchBtnEl.addEventListener('click', openSearch);
+if (searchClose) searchClose.addEventListener('click', closeSearch);
+if (searchPanel) searchPanel.addEventListener('click', function(e){ if (e.target === searchPanel) closeSearch(); });
+if (searchInput){
+  searchInput.addEventListener('input', doSearch);
+  searchInput.addEventListener('keydown', function(e){
+    e.stopPropagation();
+    if (e.key === 'Escape') closeSearch();
+    if (e.key === 'Enter'){
+      var first = searchResults && searchResults.querySelector('.search-row');
+      if (first) first.click();
+    }
+  });
+}
+document.addEventListener('keydown', function(e){
+  if (e.key === 'Escape' && searchPanel && searchPanel.classList.contains('open')){ closeSearch(); return; }
+  if (e.key === '/' && searchPanel && !searchPanel.classList.contains('open') && !lb.classList.contains('open')){
+    var ae = document.activeElement;
+    if (ae && (ae.tagName === 'INPUT' || ae.isContentEditable)) return;
+    e.preventDefault();
+    openSearch();
+  }
+});
+
+/* —— 回收站面板 —— */
+var trashBtnEl = document.getElementById('trash-btn');
+var trashPanel = document.getElementById('trash-panel');
+var trashListEl = document.getElementById('trash-list');
+var trashUsageEl = document.getElementById('trash-usage');
+var trashCloseEl = document.getElementById('trash-close');
+
+function agoText(ts){
+  var s = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (s < 60) return '刚刚';
+  if (s < 3600) return Math.floor(s / 60) + ' 分钟前';
+  if (s < 86400) return Math.floor(s / 3600) + ' 小时前';
+  return Math.floor(s / 86400) + ' 天前';
+}
+function fmtBytes(n){
+  if (!n) return '0 B';
+  if (n < 1048576) return (n / 1024).toFixed(0) + ' KB';
+  if (n < 1073741824) return (n / 1048576).toFixed(1) + ' MB';
+  return (n / 1073741824).toFixed(2) + ' GB';
+}
+function updateTrashUsage(){
+  if (!trashUsageEl) return;
+  if (!navigator.storage || !navigator.storage.estimate){ trashUsageEl.textContent = ''; return; }
+  navigator.storage.estimate().then(function(est){
+    if (est && est.usage != null && est.quota) trashUsageEl.textContent = '已用 ' + fmtBytes(est.usage) + ' / ' + fmtBytes(est.quota);
+  }).catch(function(){});
+}
+function renderTrash(){
+  if (!trashListEl) return;
+  trashListEl.innerHTML = '';
+  if (!TRASH.length){ trashListEl.innerHTML = '<div id="trash-empty">回收站是空的</div>'; return; }
+  for (var i = TRASH.length - 1; i >= 0; i--){
+    var it = TRASH[i];
+    if (!it) continue;
+    var row = document.createElement('div'); row.className = 'trash-row';
+    var img = document.createElement('img'); img.alt = '';
+    var title, sub;
+    if (it.kind === 'photo' && it.photo){
+      img.src = it.photo.thumb || it.photo.src || '';
+      title = it.photo.name || '照片';
+      sub = '照片 · 来自「' + (it.albumName || '相册') + '」· ' + agoText(it.at);
+    } else if (it.kind === 'album' && it.album){
+      var first = (it.album.photos || [])[0];
+      img.src = (first && (first.thumb || first.src)) || '';
+      title = it.album.name || '相册';
+      sub = '相册 · ' + ((it.album.photos || []).length) + ' 张照片 · ' + agoText(it.at);
+    } else { continue; }
+    var t = document.createElement('div'); t.className = 't';
+    var b = document.createElement('b'); b.textContent = title;
+    var sp = document.createElement('span'); sp.textContent = sub;
+    t.appendChild(b); t.appendChild(sp);
+    var restore = document.createElement('span'); restore.className = 'trash-act'; restore.textContent = '恢复';
+    var purge = document.createElement('span'); purge.className = 'trash-act danger'; purge.textContent = '彻底删除';
+    restore.addEventListener('click', (function(idx){
+      return function(){
+        restoreTrashItem(idx).then(function(ok){ if (ok){ renderTrash(); updateTrashUsage(); showToast('已恢复'); } });
+      };
+    })(i));
+    purge.addEventListener('click', (function(idx){
+      return function(){
+        askConfirm('彻底删除后无法恢复，确定吗？', function(){
+          deleteTrashItem(idx).then(function(ok){ if (ok){ renderTrash(); updateTrashUsage(); showToast('已彻底删除'); } });
+        });
+      };
+    })(i));
+    row.appendChild(img); row.appendChild(t); row.appendChild(restore); row.appendChild(purge);
+    trashListEl.appendChild(row);
+  }
+}
+function openTrash(){ if (!trashPanel) return; renderTrash(); updateTrashUsage(); trashPanel.classList.add('open'); }
+function closeTrash(){ if (trashPanel) trashPanel.classList.remove('open'); }
+if (trashBtnEl) trashBtnEl.addEventListener('click', openTrash);
+if (trashCloseEl) trashCloseEl.addEventListener('click', closeTrash);
+if (trashPanel) trashPanel.addEventListener('click', function(e){ if (e.target === trashPanel) closeTrash(); });
+document.addEventListener('keydown', function(e){
+  if (e.key === 'Escape' && trashPanel && trashPanel.classList.contains('open')) closeTrash();
+});
+
+/* ================= 背景音乐 ================= */
+var bgmEl = document.getElementById('bgm');
+var musicBtn = document.getElementById('music-btn');
+var MUSIC_KEY = 'sg_music_on';
+var MUSIC_VOL = 0.45;
+var musicOn = false;
+var musicFade = null;
+
+function setMusicUI(on){
+  musicOn = !!on;
+  if (!musicBtn) return;
+  musicBtn.classList.toggle('on', musicOn);
+  musicBtn.classList.toggle('playable', !musicOn);
+  musicBtn.title = musicOn ? '关闭背景音乐' : '播放背景音乐';
+}
+function musicFadeTo(target, ms, done){
+  if (!bgmEl) return;
+  clearInterval(musicFade);
+  var from = bgmEl.volume;
+  if (Math.abs(target - from) < 0.01){ bgmEl.volume = target; if (done) done(); return; }
+  var steps = Math.max(1, Math.round(ms / 40)), i = 0;
+  musicFade = setInterval(function(){
+    i++;
+    bgmEl.volume = Math.max(0, Math.min(1, from + (target - from) * (i / steps)));
+    if (i >= steps){
+      clearInterval(musicFade);
+      bgmEl.volume = target;
+      if (done) done();
+    }
+  }, 40);
+}
+function musicStart(auto){
+  if (!bgmEl || !bgmEl.paused) return;
+  bgmEl.volume = 0;
+  var ok = function(){
+    setMusicUI(true);
+    musicFadeTo(MUSIC_VOL, 900);
+  };
+  var p = bgmEl.play();
+  if (p && typeof p.then === 'function') p.then(ok).catch(function(){ setMusicUI(false); });
+  else ok();
+}
+function musicStop(){
+  if (!bgmEl) return;
+  musicFadeTo(0, 350, function(){ try{ bgmEl.pause(); }catch(e){} });
+  setMusicUI(false);
+}
+if (musicBtn){
+  musicBtn.addEventListener('click', function(e){
+    e.stopPropagation();
+    if (bgmEl && !bgmEl.paused) musicStop();
+    else musicStart(false);
+  });
+}
+/* 背景音乐：打开页面就尝试播放。
+   现代浏览器（尤其手机）通常会拦截"有声音的自动播放"，一旦被拦截，
+   就在用户第一次点击/触摸/按键时自动开始——对用户来说同样是"打开就有音乐"。 */
+(function initMusic(){
+  if (!bgmEl) return;
+  var armed = false;
+  var gestureStart = function(ev){
+    /* 点在喇叭按钮上时交给按钮自己处理，避免"刚开就被自己关掉" */
+    if (ev && ev.target && musicBtn && (ev.target === musicBtn || musicBtn.contains(ev.target))) return;
+    if (bgmEl.paused && !musicOn) musicStart(true);
+    disarm();
+  };
+  var disarm = function(){
+    if (!armed) return;
+    armed = false;
+    document.removeEventListener('pointerdown', gestureStart, true);
+    document.removeEventListener('touchstart', gestureStart, true);
+    document.removeEventListener('click', gestureStart, true);
+    document.removeEventListener('keydown', gestureStart, true);
+  };
+  var arm = function(){
+    if (armed) return;
+    armed = true;
+    document.addEventListener('pointerdown', gestureStart, true);
+    document.addEventListener('touchstart', gestureStart, true);
+    document.addEventListener('click', gestureStart, true);
+    document.addEventListener('keydown', gestureStart, true);
+  };
+
+  bgmEl.volume = 0;
+  var p = bgmEl.play();
+  if (p && typeof p.then === 'function'){
+    p.then(function(){
+      setMusicUI(true);
+      musicFadeTo(MUSIC_VOL, 1500);
+    }).catch(function(){
+      setMusicUI(false);
+      arm();          /* 被拦截：等第一次交互 */
+    });
+  } else if (bgmEl.paused){
+    setMusicUI(false);
+    arm();
+  }
+})();
+
+/* 灯箱：保存原图 */
+var savePhotoBtn = document.getElementById('save-photo');
+if (savePhotoBtn) savePhotoBtn.addEventListener('click', function(e){ e.stopPropagation(); saveCurrentPhoto(); });
+
+/* —— 幻灯片播放 —— */
+var slideTimer = null, slideOn = false;
+function setSlideUI(){
+  var b = document.getElementById('lb-play');
+  if (b) b.innerHTML = slideOn ? '&#10074;&#10074;' : '&#9654;';
+  if (b) b.title = slideOn ? '暂停播放' : '幻灯片播放';
+}
+function stopSlide(){
+  if (slideTimer){ clearInterval(slideTimer); slideTimer = null; }
+  if (slideOn){ slideOn = false; setSlideUI(); }
+}
+function firstAlbumWithPhotos(from){
+  for (var k = 0; k < ALBUMS.length; k++){
+    var i = ((from % ALBUMS.length) + k) % ALBUMS.length;
+    var a = ALBUMS[i];
+    if (a && a.photos && a.photos.length) return i;
+  }
+  return -1;
+}
+/* 下一张：本相册翻完就自动串到下一个有照片的相册，整个环放完再回到开头 */
+function slideNext(){
+  if (!lb.classList.contains('open')){ stopSlide(); return; }
+  if (curAlbum < 0){ stopSlide(); return; }
+  var al = ALBUMS[curAlbum];
+  var n = (al && al.photos) ? al.photos.length : 0;
+  if (n && curPhoto + 1 < n){ showAlbumPhoto(curAlbum, curPhoto + 1); return; }
+  var next = firstAlbumWithPhotos(curAlbum + 1);
+  if (next < 0){ stopSlide(); return; }
+  if (next === curAlbum && n){ showAlbumPhoto(curAlbum, 0); return; }   /* 只有这一个相册：循环播放 */
+  showAlbumPhoto(next, 0);
+}
+var SLIDE_MS = 1000;   /* 幻灯片间隔（毫秒） */
+function toggleSlide(){
+  if (slideOn){ stopSlide(); showToast('已暂停播放'); return; }
+  var cur = (curAlbum >= 0) ? ALBUMS[curAlbum] : null;
+  var curN = (cur && cur.photos) ? cur.photos.length : 0;
+  var total = 0, albumsWithPhotos = 0;
+  for (var i = 0; i < ALBUMS.length; i++){
+    var n = (ALBUMS[i] && ALBUMS[i].photos) ? ALBUMS[i].photos.length : 0;
+    if (n){ albumsWithPhotos++; total += n; }
+  }
+  if (!total){ showToast('还没有照片可以播放'); return; }
+  if (total === 1){ showToast('只有一张照片，没有可以播放的内容'); return; }
+  var startAi = curN ? curAlbum : firstAlbumWithPhotos(0);
+  if (startAi !== curAlbum) showAlbumPhoto(startAi, 0);
+  if (curN === 1 && albumsWithPhotos > 1){
+    showToast('这个相册只有一张照片，1 秒后自动接着播放下一个相册', 3000);
+  } else {
+    showToast('幻灯片播放中（每 1 秒一张），再点一次暂停', 3000);
+  }
+  slideOn = true; setSlideUI();
+  slideTimer = setInterval(slideNext, SLIDE_MS);
+}
+var playBtn = document.getElementById('lb-play');
+if (playBtn) playBtn.addEventListener('click', function(e){ e.stopPropagation(); toggleSlide(); });
+
+/* —— 分享卡片：把相册前几张拼成一张竖版海报 —— */
+function makeShareCard(){
+  if (curAlbum < 0 || !ALBUMS[curAlbum]) return;
+  var al = ALBUMS[curAlbum];
+  var photos = (al.photos || []).slice(0, 3);
+  if (!photos.length){ showToast('这个相册还没有照片'); return; }
+  var W = 1080, H = 1440;
+  var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  var x = cv.getContext('2d');
+  var g = x.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#070912'); g.addColorStop(0.55, '#101637'); g.addColorStop(1, '#251a3d');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+
+  var imgs = new Array(photos.length), loaded = 0;
+  function drawCell(im, dx, dy, w, h, r){
+    x.save();
+    x.beginPath();
+    x.moveTo(dx + r, dy);
+    x.arcTo(dx + w, dy, dx + w, dy + h, r);
+    x.arcTo(dx + w, dy + h, dx, dy + h, r);
+    x.arcTo(dx, dy + h, dx, dy, r);
+    x.arcTo(dx, dy, dx + w, dy, r);
+    x.closePath(); x.clip();
+    x.translate(dx, dy);
+    try{ drawCover(x, im, w, h); }catch(e){}
+    x.restore();
+  }
+  function draw(){
+    var top = 360, gap = 26, cellW = (W - 120 - gap * 2) / 3, cellH = 620;
+    for (var i = 0; i < imgs.length; i++){
+      if (!imgs[i]) continue;
+      drawCell(imgs[i], 60 + i * (cellW + gap), top, cellW, cellH, 22);
+    }
+    x.textAlign = 'center';
+    x.fillStyle = '#ffffff';
+    x.font = '700 68px "Helvetica Neue","Microsoft YaHei",sans-serif';
+    var title = al.name || '我的相册';
+    x.fillText(title.length > 12 ? title.slice(0, 12) + '…' : title, W / 2, 190);
+    x.fillStyle = 'rgba(220,225,240,.72)';
+    x.font = '400 30px "Helvetica Neue","Microsoft YaHei",sans-serif';
+    x.fillText((al.photos || []).length + ' 张照片 · ' + new Date().getFullYear(), W / 2, 250);
+    x.strokeStyle = 'rgba(255,255,255,.16)'; x.lineWidth = 2;
+    x.beginPath(); x.moveTo(180, H - 150); x.lineTo(W - 180, H - 150); x.stroke();
+    x.fillStyle = 'rgba(190,200,225,.55)';
+    x.font = '400 26px "Helvetica Neue","Microsoft YaHei",sans-serif';
+    x.fillText('我的光影相册 · MY.GALLERY', W / 2, H - 92);
+
+    cv.toBlob(function(blob){
+      if (!blob){ showToast('生成失败，请重试'); return; }
+      var a = document.createElement('a');
+      a.download = (al.name || 'gallery') + '-分享卡.png';
+      a.href = URL.createObjectURL(blob);
+      document.body.appendChild(a); a.click();
+      setTimeout(function(){ URL.revokeObjectURL(a.href); if (a.parentNode) a.parentNode.removeChild(a); }, 800);
+      showToast('分享卡已生成');
+    }, 'image/png');
+  }
+  photos.forEach(function(p, i){
+    var im = new Image();
+    im.onload = im.onerror = function(){ if (++loaded === photos.length) draw(); };
+    im.src = p.src;
+    imgs[i] = im;
+  });
+}
+var shareBtn = document.getElementById('lb-share');
+if (shareBtn) shareBtn.addEventListener('click', function(e){ e.stopPropagation(); makeShareCard(); });
+
+/* 在灯箱内切换到上/下一个相册（保持灯箱打开，定位到第 1 张照片） */
+function switchAlbum(d){
+  var n = curAlbum + d;
+  if (n < 0 || n >= ALBUMS.length){ showToast(d < 0 ? '已经是第一个相册' : '已经是最后一个相册'); return; }
+  showAlbumPhoto(n, 0);
+}
+/* 触屏滑动切换：左右滑=切换相册，上下滑=切换照片 */
+var lbSwipe = null;
+lb.addEventListener('touchstart', function(e){
+  if (e.touches.length !== 1) { lbSwipe = null; return; }
+  var t = e.touches[0];
+  var ae = document.activeElement;
+  if (ae && ae !== document.body && ae.getAttribute && ae.getAttribute('contenteditable') === 'true'){ lbSwipe = null; return; }
+  lbSwipe = { x: t.clientX, y: t.clientY, t: Date.now() };
+}, { passive: true });
+lb.addEventListener('touchend', function(e){
+  if (!lbSwipe) return;
+  var t = (e.changedTouches && e.changedTouches[0]) || null;
+  var sw = lbSwipe; lbSwipe = null;
+  if (!t || !lb.classList.contains('open')) return;
+  var dx = t.clientX - sw.x, dy = t.clientY - sw.y;
+  var ax = Math.abs(dx), ay = Math.abs(dy);
+  if (Math.max(ax, ay) < 48 || Date.now() - sw.t > 1200) return;   /* 太短/太慢不算滑动 */
+  if (ax >= ay){ switchAlbum(dx < 0 ? 1 : -1); }                    /* 左滑=下一个相册，右滑=上一个 */
+  else { dy < 0 ? showAlbumPhoto(curAlbum, curPhoto + 1) : showAlbumPhoto(curAlbum, curPhoto - 1); }  /* 上滑=下一张，下滑=上一张 */
+}, { passive: true });
+
+document.getElementById('lb-close').addEventListener('click', closeLightbox);
+document.getElementById('lb-prev').addEventListener('click', function(e){ e.stopPropagation(); if (curAlbum >= 0) switchAlbum(-1); });
+document.getElementById('lb-next').addEventListener('click', function(e){ e.stopPropagation(); if (curAlbum >= 0) switchAlbum(1); });
+lb.addEventListener('click', function(e){
+  /* 捕获阶段拦截打开相册时由原始触摸补发的合成 click，
+     防止它落到刚出现的 contenteditable 感想/标题区域并自动进入编辑。 */
+  if (Date.now() - lastOpenAt < 1200){
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+}, true);
+
+lb.addEventListener('click', function(e){
+  /* Android 会在 touchend 后补发合成 click；若相册刚由 touchend 打开，
+     这个 click 可能被重新命中到新出现的灯箱背景，不能把刚打开的相册立即关掉。 */
+  if (Date.now() - lastOpenAt < 700) return;
+  if (e.target === lb) closeLightbox();
+});
+lbImg.addEventListener('click', function(e){ e.stopPropagation(); });
+/* 键盘：左右=切换相册，上下=切换照片，ESC 关闭 */
+document.addEventListener('keydown', function(e){
+  if (!lb.classList.contains('open')) return;
+  var ae = document.activeElement;
+  if (ae === lbCap || ae === lbAlbumName || (lbNote && ae === lbNote)){
+    if (e.key === 'Enter'){ e.preventDefault(); lbCap.blur(); }
+    return;                          /* 正在编辑名字：不翻页、不关闭 */
+  }
+  if (e.key === 'Escape') closeLightbox();
+  else if (e.key === 'ArrowLeft'){ e.preventDefault(); if (curAlbum >= 0) switchAlbum(-1); }
+  else if (e.key === 'ArrowRight'){ e.preventDefault(); if (curAlbum >= 0) switchAlbum(1); }
+  else if (e.key === 'ArrowUp'){ e.preventDefault(); if (curAlbum >= 0) showAlbumPhoto(curAlbum, curPhoto - 1); }
+  else if (e.key === 'ArrowDown'){ e.preventDefault(); if (curAlbum >= 0) showAlbumPhoto(curAlbum, curPhoto + 1); }
+});
+
+/* 上传/新建控件 */
+var uploadFile = document.getElementById('upload-file');
+var uploadBtn  = document.getElementById('lb-upload');
+var newAlbumBtn = document.getElementById('new-album');
+var toastEl    = document.getElementById('toast');
+var toastTimer = null;
+var lastToastAt = 0;
+function showToast(msg, dur){
+  if (!toastEl) return;
+  lastToastAt = Date.now();
+  toastEl.textContent = msg; toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ toastEl.classList.remove('show'); }, dur || 2600);
+}
+
+/* 相册数量变化后重建环形布局与封面纹理：卡片随数量按比例缩小，避免拥挤 */
+function rebuildRing(){
+  RING.n = ALBUMS.length;
+  RING.tile = Math.round(346 * Math.min(1, 13 / Math.max(RING.n, 1)));
+  TEX = buildTextures();
+  render(tBg, 0);
+  if (lb && lb.classList.contains('open') && curAlbum >= 0) showAlbumPhoto(curAlbum, curPhoto);
+}
+
+/* 重新加载某相册封面（第一张）到 albumCovers，完成后重建环 */
+function refreshAlbumCover(ai, after){
+  var src = coverSourceOf(ai);
+  if (!src){ albumCovers[ai] = null; if (after) after(); return; }
+  var im = new Image();
+  im.onload  = function(){ albumCovers[ai] = im; if (after) after(); };
+  im.onerror = function(){ albumCovers[ai] = null; if (after) after(); };
+  im.src = src;
+  albumCovers[ai] = im;
+}
+
+/* ================================================================== *
+ * 本地存储层（IndexedDB）
+ * 三条硬规则，专门用来消灭"看起来保存了、其实丢了"：
+ *   1) 任何写入都要等事务 oncomplete 才算成功；失败必须明确告诉用户，不再静默吞掉；
+ *   2) 会覆盖/删除已有照片的操作（初始化、导入、旧数据迁移）先留还原点，
+ *      还原点建不出来就先问用户，绝不静默丢数据；
+ *   3) 启动时如果读不出本地数据，进入只读保护模式：宁可这次不保存，也不覆盖旧照片。
+ * ================================================================== */
+var DB_NAME = 'gallery_albums_db';
+var DB_VER = 2;                  /* v2 起新增还原点 store（backups），不改变 albums 结构 */
+var DB_STORE = 'albums';
+var DB_BACKUP = 'backups';
+var GALLERY_DB = null;
+var dbOpening = null;
+var dbBlocked = false;           /* 其它标签页占用导致升级被挡住 */
+var storageBlocked = null;       /* 非空 = 只读保护模式（值为错误对象） */
+var peerChannel = null;
+var peerWarnAt = 0;
+var TRASH_ID = '__trash__';      /* 回收站记录：和相册存在同一个 store 里，靠特殊 id 区分 */
+var TRASH_DAYS = 7;              /* 删除的东西保留 7 天，之后自动清理 */
+var TRASH = [];                  /* [{ kind:'photo'|'album', at, albumId, albumName, photo|album }] */
+var changesSinceBackup = 0;
+var storageWarned = false;
+var TAB_ID = 'tab-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+
+/* —— 唯一 ID：优先 crypto.randomUUID（强唯一）；降级也要带随机位，绝不只用 Date.now() —— *
+ * 旧实现 "a-" + Date.now() 在快速连点 / 同毫秒创建时必然撞 id，
+ * 而 IndexedDB 的 keyPath 是 id，撞了就是直接覆盖掉上一个相册。 */
+var uidSeq = 0;
+function uid(prefix){
+  var p = prefix || 'a';
+  var c = window.crypto || window.msCrypto;
+  try{
+    if (c && typeof c.randomUUID === 'function') return p + '-' + c.randomUUID();
+  }catch(err){}
+  uidSeq = (uidSeq + 1) % 1679616;
+  var rnd = Math.random().toString(36).slice(2, 10);
+  try{
+    if (c && typeof c.getRandomValues === 'function'){
+      var buf = new Uint32Array(2);
+      c.getRandomValues(buf);
+      rnd = buf[0].toString(36) + buf[1].toString(36);
+    }
+  }catch(err2){}
+  return p + '-' + Date.now().toString(36) + '-' + uidSeq.toString(36) + '-' + rnd;
+}
+
+function cloneData(v){
+  try{ return JSON.parse(JSON.stringify(v)); }catch(err){ return null; }
+}
+
+/* 相册创建时间：新数据写 createdAt；旧数据从 id 里的毫秒时间戳推断，
+   这样换成随机 id 之后，刷新页面相册顺序也不会乱。 */
+function albumCreatedAt(a){
+  if (a && typeof a.createdAt === 'number' && isFinite(a.createdAt)) return a.createdAt;
+  var m = /(\d{12,13})/.exec(String((a && a.id) || ''));
+  return m ? +m[1] : 0;
+}
+
+/* 旧数据结构兼容：早期版本照片可能只存了一个字符串、缺 name/note 字段。
+   统一成 { id, name, photos:[{src,name,note}], createdAt }，照片一张都不丢。 */
+function normalizeAlbum(a){
+  a = a || {};
+  var out = {
+    id: String(a.id || ''),
+    name: String(a.name || '未命名相册'),
+    photos: [],
+    createdAt: albumCreatedAt(a)
+  };
+  var arr = Array.isArray(a.photos) ? a.photos : [];
+  for (var i = 0; i < arr.length; i++){
+    var p = arr[i];
+    if (!p) continue;
+    var src = (typeof p === 'string') ? p : p.src;
+    if (typeof src !== 'string' || !src) continue;
+    out.photos.push({
+      src: src,
+      name: String((p && p.name) || '照片'),
+      note: String((p && p.note) || '')
+    });
+  }
+  return out;
+}
+
+function openGalleryDB(){
+  if (GALLERY_DB) return Promise.resolve(GALLERY_DB);
+  if (dbOpening) return dbOpening;
+  if (!window.indexedDB) return Promise.resolve(null);
+  var p = new Promise(function(resolve){
+    var req;
+    try{ req = indexedDB.open(DB_NAME, DB_VER); }
+    catch(err){ resolve(null); return; }
+    req.onupgradeneeded = function(e){
+      var db = e.target.result;
+      try{
+        if (!db.objectStoreNames.contains(DB_STORE)) db.createObjectStore(DB_STORE, { keyPath:'id' });
+        if (!db.objectStoreNames.contains(DB_BACKUP)) db.createObjectStore(DB_BACKUP, { keyPath:'key' });
+      }catch(err){}
+    };
+    req.onblocked = function(){
+      /* 其它标签页还开着旧版本连接：升级被挡住。此时不能写，否则会和旧版本互相覆盖 */
+      dbBlocked = true;
+      showToast('其它标签页仍占用本地数据库，升级未完成。请关闭其它标签页后刷新（本次不会写入任何数据）。', 6000);
+      resolve(null);
+    };
+    req.onsuccess = function(e){
+      var db = e.target.result;
+      dbBlocked = false;
+      GALLERY_DB = db;
+      db.onversionchange = function(){
+        try{ db.close(); }catch(err){}
+        GALLERY_DB = null;
+        showToast('本地数据库已在其它标签页升级，请刷新本页后再操作。', 6000);
+      };
+      db.onclose = function(){ GALLERY_DB = null; };
+      resolve(db);
+    };
+    req.onerror = function(){ resolve(null); };
+  });
+  dbOpening = p;
+  p.then(function(){ if (dbOpening === p) dbOpening = null; },
+         function(){ if (dbOpening === p) dbOpening = null; });
+  return p;
+}
+
+/* —— 读：返回全部记录。null 表示"数据库不可用"，与"读到 0 条"严格区分 —— */
+function dbReadAll(){
+  return openGalleryDB().then(function(db){
+    if (!db) return null;
+    return new Promise(function(resolve, reject){
+      var tx, req, txErr = null;
+      try{ tx = db.transaction(DB_STORE, 'readonly'); req = tx.objectStore(DB_STORE).getAll(); }
+      catch(err){ reject(err); return; }
+      req.onsuccess = function(){ resolve(req.result || []); };
+      req.onerror = function(){ txErr = req.error; };
+      tx.onerror = function(){ txErr = txErr || tx.error; };
+      tx.onabort = function(){ reject(txErr || tx.error || new Error('读取事务被中止')); };
+    });
+  });
+}
+
+/* —— 写：一个事务里多写多删，oncomplete 才算成功；配额不足 / 中止都会 reject —— */
+function dbWrite(puts, deletes){
+  if (storageBlocked) return Promise.reject(storageBlocked);
+  return openGalleryDB().then(function(db){
+    if (!db){
+      var e = new Error('本地数据库不可用');
+      e.name = 'StorageUnavailableError';
+      throw e;
+    }
+    return new Promise(function(resolve, reject){
+      var tx, txErr = null;
+      try{ tx = db.transaction(DB_STORE, 'readwrite'); }
+      catch(err){ reject(err); return; }
+      tx.oncomplete = function(){ resolve(true); };
+      tx.onerror = function(){ txErr = txErr || tx.error; };
+      tx.onabort = function(){ reject(txErr || tx.error || new Error('写入事务被中止')); };
+      try{
+        var st = tx.objectStore(DB_STORE);
+        (puts || []).forEach(function(a){ if (a && a.id) st.put(a); });
+        (deletes || []).forEach(function(id){ if (id) st.delete(String(id)); });
+      }catch(err){ try{ tx.abort(); }catch(e2){} reject(err); }
+    });
+  });
+}
+
+/* —— 还原点：覆盖/删除前把当前全部记录快照进 backups store；返回 false 表示没建成 —— */
+function dbSnapshot(reason){
+  if (storageBlocked) return Promise.resolve(false);
+  return openGalleryDB().then(function(db){
+    if (!db) return false;
+    return new Promise(function(resolve){
+      var tx, settled = false;
+      function fin(v){ if (!settled){ settled = true; resolve(v); } }
+      try{ tx = db.transaction([DB_STORE, DB_BACKUP], 'readwrite'); }
+      catch(err){ fin(false); return; }
+      tx.oncomplete = function(){ fin(true); };
+      tx.onabort = function(){ fin(false); };
+      tx.onerror = function(){};
+      try{
+        var main = tx.objectStore(DB_STORE), bk = tx.objectStore(DB_BACKUP);
+        var all = main.getAll();
+        all.onsuccess = function(){
+          try{
+            bk.put({ key: 'snap-' + Date.now(), at: Date.now(), reason: String(reason || 'manual'), albums: all.result || [] });
+            /* 只保留最近 3 个还原点，避免备份把本就紧张的配额吃光 */
+            var keysReq = bk.getAllKeys();
+            keysReq.onsuccess = function(){
+              var keys = (keysReq.result || []).slice().sort();
+              while (keys.length > 3){ try{ bk.delete(keys.shift()); }catch(e){} }
+            };
+          }catch(err){}
+        };
+      }catch(err){ try{ tx.abort(); }catch(e){} fin(false); }
+    });
+  }).catch(function(){ return false; });
+}
+
+/* 还原点查看 / 恢复（浏览器控制台里用：__galleryBackups() / __galleryRestore(key)） */
+function listSnapshots(){
+  return openGalleryDB().then(function(db){
+    if (!db) return [];
+    return new Promise(function(resolve){
+      var tx, req;
+      try{ tx = db.transaction(DB_BACKUP, 'readonly'); req = tx.objectStore(DB_BACKUP).getAll(); }
+      catch(err){ resolve([]); return; }
+      req.onsuccess = function(){
+        var out = (req.result || []).map(function(s){
+          var albums = s.albums || [];
+          return {
+            key: s.key,
+            at: new Date(s.at).toLocaleString(),
+            reason: s.reason,
+            albums: albums.length,
+            photos: albums.reduce(function(n, a){ return n + ((a.photos || []).length); }, 0)
+          };
+        });
+        out.sort(function(x, y){ return String(y.key).localeCompare(String(x.key)); });
+        resolve(out);
+      };
+      req.onerror = function(){ resolve([]); };
+    });
+  });
+}
+function restoreSnapshot(key){
+  return openGalleryDB().then(function(db){
+    if (!db) return false;
+    return new Promise(function(resolve){
+      var tx;
+      try{ tx = db.transaction(DB_BACKUP, 'readonly'); }
+      catch(err){ resolve(false); return; }
+      var g = tx.objectStore(DB_BACKUP).get(String(key));
+      g.onsuccess = function(){
+        var snap = g.result;
+        if (!snap || !Array.isArray(snap.albums)){ resolve(false); return; }
+        dbSnapshot('before-restore').then(function(){
+          var current = ALBUMS.filter(function(a){ return !isSapphireId(a.id); })
+                             .map(function(a){ return String(a.id); });
+          dbWrite(snap.albums, current).then(function(){
+            resolve(true);
+            /* 恢复完自动刷新，让界面重新从库里读一遍 */
+            setTimeout(function(){ try{ location.reload(); }catch(e){} }, 300);
+          }, function(){ resolve(false); });
+        });
+      };
+      g.onerror = function(){ resolve(false); };
+    });
+  });
+}
+window.__galleryBackups = listSnapshots;
+window.__galleryRestore = restoreSnapshot;
+
+/* —— 多标签页：任何一边成功写入后通知另一边，避免两边各存一份、互相覆盖 —— */
+try{
+  if (window.BroadcastChannel) peerChannel = new BroadcastChannel('sapphire-gallery-sync');
+}catch(err){ peerChannel = null; }
+function notifyPeers(){
+  try{ if (peerChannel) peerChannel.postMessage({ type:'albums-updated', tab: TAB_ID, at: Date.now() }); }catch(err){}
+}
+if (peerChannel){
+  peerChannel.onmessage = function(ev){
+    var d = ev && ev.data;
+    if (!d || d.type !== 'albums-updated' || d.tab === TAB_ID) return;
+    if (Date.now() - peerWarnAt < 20000) return;
+    peerWarnAt = Date.now();
+    showToast('其它标签页刚改过相册数据。本页继续保存会覆盖那边的改动，建议先刷新同步。', 6000);
+  };
+}
+
+/* —— 错误文案：说清楚"没保存成功"以及现在该怎么办 —— */
+function storageErrorText(err){
+  var name = (err && err.name) || '';
+  var msg = String((err && err.message) || '');
+  if (name === 'QuotaExceededError' || /quota/i.test(msg)){
+    return '本地存储空间已满，保存失败。照片仍在本页，请先点「备份」导出；现在刷新会丢失未保存的改动。';
+  }
+  if (name === 'StorageUnavailableError'){
+    return '浏览器本地存储不可用（可能在隐私/无痕模式），无法保存。请换普通窗口打开，或先「备份」导出。';
+  }
+  if (name === 'ReadonlyProtectionError'){
+    return '已启用只读保护：启动时读取本地相册失败，为避免覆盖原有照片，本次改动没有写入。请刷新页面后重试。';
+  }
+  return '保存失败' + (name ? '（' + name + '）' : '') + '。请先点「备份」导出，刷新后再试。';
+}
+function warnStorage(err){
+  showToast(storageErrorText(err), 6000);
+  try{ console.warn('[sapphire-gallery] 存储操作失败：', err); }catch(e){}
+}
+
+/* 保存单个相册并按需提示：只有事务真正提交成功才会弹"已保存" */
+function saveAlbumAt(ai, okText){
+  var al = ALBUMS[ai];
+  if (!al || !al.id) return Promise.resolve(false);
+  var snap = cloneData(al);
+  return dbWrite(snap ? [snap] : [], null).then(function(){
+    notifyPeers();
+    noteChange();
+    if (okText) showToast(okText);
+    return true;
+  }, function(err){
+    warnStorage(err);
+    return false;
+  });
+}
+
+/* 确认框的 Promise 版本：用户点"取消"也要 resolve(false)，避免回调永远不回 */
+function askConfirmAsync(msg){
+  return new Promise(function(resolve){
+    askConfirm(msg, function(){ resolve(true); }, function(){ resolve(false); });
+  });
+}
+
+/* ================= 回收站：删除先进回收站，7 天内可恢复 ================= */
+function trashRecord(){ return { id: TRASH_ID, items: TRASH.slice() }; }
+
+function purgeOldTrash(){
+  var cutoff = Date.now() - TRASH_DAYS * 86400000;
+  var before = TRASH.length;
+  TRASH = TRASH.filter(function(t){ return t && typeof t.at === 'number' && t.at >= cutoff; });
+  return before !== TRASH.length;
+}
+
+function restoreTrashItem(index){
+  var it = TRASH[index];
+  if (!it) return Promise.resolve(false);
+  var touched = [];
+  if (it.kind === 'album' && it.album){
+    if (indexOfAlbumId(it.album.id) < 0){ ALBUMS.push(it.album); ALBUMS.sort(albumOrderCompare); }
+    touched.push(it.album);
+  } else if (it.kind === 'photo' && it.photo){
+    var ai = indexOfAlbumId(it.albumId);
+    if (ai < 0){
+      var nb = { id: uid('a'), name: it.albumName || '恢复的照片', photos: [], createdAt: Date.now() };
+      ALBUMS.push(nb); ALBUMS.sort(albumOrderCompare);
+      ai = indexOfAlbumId(nb.id);
+      touched.push(nb);
+    }
+    ALBUMS[ai].photos.push(it.photo);
+    if (touched.indexOf(ALBUMS[ai]) < 0) touched.push(ALBUMS[ai]);
+  } else {
+    return Promise.resolve(false);
+  }
+  TRASH.splice(index, 1);
+  return dbWrite(touched.concat([trashRecord()]), null).then(function(){
+    notifyPeers();
+    preloadCovers(function(){ rebuildRing(); });
+    return true;
+  }, function(err){ warnStorage(err); return false; });
+}
+
+function deleteTrashItem(index){
+  if (index < 0 || index >= TRASH.length) return Promise.resolve(false);
+  TRASH.splice(index, 1);
+  return dbWrite([trashRecord()], null).then(function(){ return true; },
+                                             function(err){ warnStorage(err); return false; });
+}
+
+/* ================= 备份提醒 / 存储用量 ================= */
+function noteChange(){
+  changesSinceBackup++;
+  try{ localStorage.setItem('sg_changes', String(changesSinceBackup)); }catch(e){}
+}
+function markBackedUp(){
+  changesSinceBackup = 0;
+  try{ localStorage.setItem('sg_changes', '0'); localStorage.setItem('sg_last_backup', String(Date.now())); }catch(e){}
+}
+function checkBackupReminder(){
+  var last = 0;
+  try{
+    last = +(localStorage.getItem('sg_last_backup') || 0);
+    changesSinceBackup = +(localStorage.getItem('sg_changes') || 0);
+  }catch(e){}
+  var days = last ? (Date.now() - last) / 86400000 : 999;
+  if (changesSinceBackup >= 10 && days >= 2){
+    setTimeout(function(){
+      /* 别在用户刚操作完、或正在看照片时插话，免得把提示顶掉 */
+      if (Date.now() - lastToastAt < 8000) return;
+      if (lb && lb.classList.contains('open')) return;
+      showToast('改了不少照片但还没备份过，点左下角「备份」导出一份更稳妥。', 6000);
+    }, 5000);
+  }
+}
+function checkStorageUsage(){
+  if (storageWarned || !navigator.storage || !navigator.storage.estimate) return;
+  navigator.storage.estimate().then(function(est){
+    if (!est || !est.quota) return;
+    if (est.usage / est.quota > 0.85){
+      storageWarned = true;
+      showToast('浏览器本地存储已用到 ' + Math.round(est.usage / est.quota * 100) + '%，建议先「备份」再清理些旧照片。', 7000);
+    }
+  }).catch(function(){});
+}
+
+/* 首次打开默认相册：主环为 24 个空相册（与 Sapphire 相册集无关） */
+function defaultUserAlbums(){
+  var out = [], now = Date.now();
+  for (var i = 0; i < 24; i++){
+    /* id 用 uid()：两个标签页同时首次打开也不会生成同样的 id 互相覆盖 */
+    out.push({ id: uid('a'), name: '相册 ' + (i + 1), photos: [], createdAt: now + i });
+  }
+  return out;
+}
+function defaultAlbums(){ return defaultUserAlbums(); }
+function sapphireAlbums(){
+  var files = [
+    'IMG_20260916_200917.jpg','IMG_20260213_193141.jpg','IMG_20261024_135323.jpg','IMG_20261031_105112.jpg',
+    'IMG_20261101_125917.jpg','IMG_20261114_171820.jpg','IMG_20261114_183042.jpg','IMG_20261129_134731.jpg',
+    'IMG_4658.jpg','image_1795792499667.jpg',
+    'IMG_20260719_190619.jpg','IMG_20260808_190720.jpg','IMG_20260821_173349.jpg','IMG_20260821_184626.jpg',
+    'IMG_20261016_111730.jpg','IMG_20261026_070446.jpg','IMG_20261030_132500.jpg','IMG_20261031_104842.jpg',
+    'IMG_20261112_221701.jpg','IMG_20261115_124229.jpg','IMG_20261129_083132.jpg','IMG_20261129_092216.jpg',
+    'IMG_20261129_094230.jpg','IMG_20261202_161810.jpg'
+  ];
+  var out = [];
+  /* 老设备（iOS 13 及以下、老 Android WebView）不认 WebP，这时回退到 jpg 原图，
+     否则内置相册会一片空白。缩略图只有 webp，回退时直接用原图当封面。 */
+  var ext = CAN_WEBP ? '.webp' : '.jpg';
+  for (var i = 0; i < files.length; i++){
+    var base = files[i].replace(/\.(jpe?g|png)$/i, '');
+    out.push({
+      id: 'default-sapphire-' + (i + 1),
+      name: 'Sapphire ' + (i + 1),
+      photos: [{
+        src: 'photos/' + base + ext,                                        /* 灯箱用 2000px 原图 */
+        thumb: CAN_WEBP ? ('photos/thumbs/' + base + '.webp') : ('photos/' + base + '.jpg'),  /* 环上卡片 */
+        name: 'Sapphire ' + (i + 1)
+      }]
+    });
+  }
+  return out;
+}
+
+/* 预加载所有相册封面到 albumCovers，完成后按数量重建环。
+   ⚠ 必须有超时兜底：手机上只要有一张图片一直不返回（弱网、代理、CDN 抖动），
+   原来的实现会永远等下去，结果就是点了"查看 Sapphire 相册"之后照片环一直是旧内容。 */
+var COVER_TIMEOUT = 7000;
+function preloadCovers(done){
+  albumCovers = [];
+  var pending = ALBUMS.length, finished = false;
+  function applyRing(){
+    RING.n = ALBUMS.length;
+    RING.tile = Math.round(346 * Math.min(1, 13 / Math.max(RING.n, 1)));
+    TEX = buildTextures(); render(tBg, 0);
+  }
+  if (!pending){ applyRing(); if (done) done(); return; }
+  function chk(){ if (!finished && (--pending) <= 0){ finished = true; applyRing(); if (done) done(); } }
+  for (var i=0;i<ALBUMS.length;i++){
+    (function(idx){
+      var src = coverSourceOf(idx);
+      if (!src || (ALBUMS[idx] && isSapphireId(ALBUMS[idx].id) && !sapphireRevealed)){ albumCovers[idx] = null; chk(); return; }
+      var im = new Image();
+      var settled = false;
+      function settle(ok){
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        albumCovers[idx] = ok ? im : null;
+        chk();
+      }
+      var timer = setTimeout(function(){ settle(false); }, COVER_TIMEOUT);
+      im.onload  = function(){ settle(true); };
+      im.onerror = function(){ settle(false); };
+      albumCovers[idx] = im; im.src = src;
+    })(i);
+  }
+}
+
+/* 上传：向当前相册添加多张照片；items 为 { src, thumb } 或纯字符串。返回 Promise，只有真正写进本地库才算保存成功 */
+function addPhotosToAlbum(ai, items){
+  var al = ALBUMS[ai];
+  if (!al || !items.length) return Promise.resolve(false);
+  var insertAt = al.photos.length;
+  for (var i=0;i<items.length;i++){
+    var it = items[i];
+    var src = (typeof it === 'string') ? it : (it && it.src);
+    if (!src) continue;
+    al.photos.push({
+      src: src,
+      thumb: (it && it.thumb) || '',   /* 缩略图：环上渲染用，省流量也省解码 */
+      name: ('照片 ' + (al.photos.length + 1))
+    });
+  }
+  return saveAlbumAt(ai).then(function(ok){
+    /* 即使写库失败，照片仍在内存里，所以照常刷新封面与灯箱，让用户能先「备份」导出 */
+    refreshAlbumCover(ai, function(){ rebuildRing(); });
+    if (lb && lb.classList.contains('open') && curAlbum === ai) showAlbumPhoto(ai, insertAt);
+    return ok;
+  });
+}
+
+/* 生成 512px 缩略图 data URL（环上卡片就是 512px 见方） */
+function makeThumbURL(img, keepAlpha){
+  try{
+    var s = Math.min(1, 512 / Math.max(img.naturalWidth, img.naturalHeight));
+    var tw = Math.max(1, Math.round(img.naturalWidth * s));
+    var th = Math.max(1, Math.round(img.naturalHeight * s));
+    var tc = document.createElement('canvas'); tc.width = tw; tc.height = th;
+    tc.getContext('2d').drawImage(img, 0, 0, tw, th);
+    return keepAlpha ? tc.toDataURL('image/png') : tc.toDataURL('image/jpeg', 0.78);
+  }catch(e){ return ''; }
+}
+
+if (uploadFile){
+  /* 上传入口改为原生 <label for="upload-file">：点击按钮即由浏览器内建机制打开文件框，
+     不再用 JS 代点隐藏 input（该方式在部分 PC 浏览器会被安全策略拦截，导致点了没弹窗） */
+  uploadFile.addEventListener('change', function(e){
+    var files = e.target.files ? Array.prototype.slice.call(e.target.files) : [];
+    var ai = curAlbum;
+    if (ai < 0){ uploadFile.value = ''; return; }
+    var items = [], rejected = 0;
+    var jobs = files.length, results = new Array(files.length);
+    if (!jobs){ uploadFile.value = ''; return; }
+    function finish(){
+      for (var i=0;i<results.length;i++){ if (results[i]) items.push(results[i]); }
+      var extra = rejected ? (' · ' + rejected + ' 张超大或非图片已跳过') : '';
+      if (!items.length){
+        showToast(rejected ? (rejected + ' 张超大或非图片已跳过') : '未选择有效图片');
+        uploadFile.value = '';
+        return;
+      }
+      addPhotosToAlbum(ai, items).then(function(ok){
+        /* 只有本地库确认写入成功才说"已保存"；失败时 warnStorage 已弹出具体原因，不再覆盖 */
+        if (ok) showToast('已存入本相册 ' + items.length + ' 张' + extra);
+      });
+      uploadFile.value = '';
+    }
+    files.forEach(function(f, k){
+      if (!/^image\//.test(f.type) || f.size > 30 * 1024 * 1024){ rejected++; if (--jobs === 0) finish(); return; }
+      /* 压缩：长边压到 2000px、JPEG q0.85，避免几张手机原图撑爆本地存储 */
+      var needShrink = f.size > 400 * 1024;                      /* 大于 400KB 才值得压缩 */
+      if (f.type === 'image/png' && f.size <= 1.5 * 1024 * 1024) needShrink = false;  /* 小 PNG 可能带透明，保留原图 */
+      var url = URL.createObjectURL(f);
+      var img = new Image();
+      img.onload = function(){
+        URL.revokeObjectURL(url);
+        try{
+          if (!needShrink){
+            var r2 = new FileReader();
+            r2.onload  = function(ev){ results[k] = { src: ev.target.result, thumb: makeThumbURL(img, f.type === 'image/png') }; if (--jobs === 0) finish(); };
+            r2.onerror = function(){ rejected++; if (--jobs === 0) finish(); };
+            r2.readAsDataURL(f);
+            return;
+          }
+          var scale = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
+          var c = document.createElement('canvas');
+          c.width = Math.round(img.naturalWidth * scale) || 1;
+          c.height = Math.round(img.naturalHeight * scale) || 1;
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          results[k] = { src: c.toDataURL('image/jpeg', 0.85), thumb: makeThumbURL(img, false) };
+          if (--jobs === 0) finish();
+        }catch(err){ rejected++; if (--jobs === 0) finish(); }
+      };
+      img.onerror = function(){ URL.revokeObjectURL(url); rejected++; if (--jobs === 0) finish(); };
+      img.src = url;
+    });
+  });
+}
+
+/* —— 删除：只删当前照片 / 删除整个相册（含照片），均同步写回本地库并重建照片环 —— */
+function askConfirm(msg, onYes, onNo){
+  var ov=document.getElementById('cfm-overlay');
+  if(!ov){ if(window.confirm(msg)){ if(onYes) onYes(); } else { if(onNo) onNo(); } return; }
+  var tx=document.getElementById('cfm-text');
+  var yes=document.getElementById('cfm-yes'), no=document.getElementById('cfm-no');
+  tx.textContent=msg;
+  ov.style.display='flex';
+  function done(r){ ov.style.display='none'; yes.onclick=null; no.onclick=null; ov.onclick=null; if(r){ if(onYes) onYes(); } else { if(onNo) onNo(); } }
+  yes.onclick=function(e){ e.stopPropagation(); done(true); };
+  no.onclick=function(e){ e.stopPropagation(); done(false); };
+  ov.onclick=function(){ done(false); };
+}
+function delCurrentPhoto(){
+  if (curAlbum < 0 || !ALBUMS[curAlbum]) return;
+  var ai = curAlbum, pi = curPhoto;
+  var al = ALBUMS[ai];
+  if (!al.photos || !al.photos.length){ showToast('这个相册已经是空的'); return; }
+  var alId = al.id;
+  var nm = al.photos[pi] ? (al.photos[pi].name || ('照片 '+(pi+1))) : '';
+  askConfirm('确定删除这张照片「' + nm + '」吗？（会先进回收站，7 天内可恢复）', function(){
+    var removed = al.photos.splice(pi, 1)[0];
+    var snap = cloneData(al);
+    var trashed = { kind: 'photo', at: Date.now(), albumId: alId, albumName: al.name || '', photo: cloneData(removed) };
+    TRASH.push(trashed);
+    var puts = (snap ? [snap] : []).concat([trashRecord()]);
+    dbWrite(puts, null).then(function(){
+      notifyPeers();
+      noteChange();
+      refreshAlbumCover(ai, function(){ rebuildRing(); });
+      if (ALBUMS[ai] && ALBUMS[ai].id === alId) showAlbumPhoto(ai, pi);
+      showToast('已移到回收站，7 天内可恢复');
+    }, function(err){
+      al.photos.splice(pi, 0, removed);   /* 写库失败就把照片放回原位，界面与本地不至于对不上 */
+      var ti = TRASH.indexOf(trashed); if (ti >= 0) TRASH.splice(ti, 1);
+      warnStorage(err);
+    });
+  });
+}
+function delCurrentAlbum(){
+  if (curAlbum < 0 || !ALBUMS[curAlbum]) return;
+  var ai = curAlbum;
+  var al = ALBUMS[ai];
+  var nm = al.name || ('相册 ' + (ai+1));
+  var pc = al.photos ? al.photos.length : 0;
+  askConfirm('确定删除相册「' + nm + '」及其全部 ' + pc + ' 张照片吗？（会先进回收站，7 天内可恢复）', function(){
+    /* 先备份好现场，写库失败就整体回滚，绝不出现"界面上删了、库里还在"或反过来的错位 */
+    var removedAlbum = ALBUMS.splice(ai, 1)[0];
+    var removedCover = albumCovers.splice(ai, 1)[0];
+    var trashed = { kind: 'album', at: Date.now(), album: cloneData(removedAlbum) };
+    TRASH.push(trashed);
+    var placeholder = null;
+    if (!ALBUMS.length){
+      placeholder = { id: uid('a'), name:'相册 1', photos:[], createdAt: Date.now() };
+      ALBUMS.push(placeholder);
+    }
+    dbWrite((placeholder ? [placeholder] : []).concat([trashRecord()]), [removedAlbum.id]).then(function(){
+      notifyPeers();
+      noteChange();
+      curAlbum = -1; curPhoto = 0;
+      closeLightbox();
+      preloadCovers();                           /* 重建封面与照片环 */
+      showToast('已移到回收站，7 天内可恢复');
+    }, function(err){
+      if (placeholder){
+        var ix = ALBUMS.indexOf(placeholder);
+        if (ix >= 0) ALBUMS.splice(ix, 1);
+      }
+      ALBUMS.splice(ai, 0, removedAlbum);
+      albumCovers.splice(ai, 0, removedCover);
+      var ti = TRASH.indexOf(trashed); if (ti >= 0) TRASH.splice(ti, 1);
+      warnStorage(err);
+    });
+  });
+}
+var delPhotoBtn = document.getElementById('del-photo');
+var delAlbumBtn = document.getElementById('del-album');
+if (delPhotoBtn) delPhotoBtn.addEventListener('click', function(e){ e.stopPropagation(); delCurrentPhoto(); });
+if (delAlbumBtn) delAlbumBtn.addEventListener('click', function(e){ e.stopPropagation(); delCurrentAlbum(); });
+
+/* 新建相册 */
+if (newAlbumBtn){
+  newAlbumBtn.addEventListener('click', function(){
+    /* id 用 crypto.randomUUID：连点两下也不会撞号，不会把上一个相册覆盖掉 */
+    var al = { id: uid('a'), name: '新相册 ' + (ALBUMS.length + 1), photos: [], createdAt: Date.now() };
+    ALBUMS.push(al);
+    var ai = ALBUMS.length - 1;
+    RING.n = ALBUMS.length;
+    RING.tile = Math.round(346 * Math.min(1, 13 / Math.max(RING.n, 1)));
+    TEX = buildTextures(); render(tBg, 0);
+    openAlbum(ai);
+    saveAlbumAt(ai, '已新建相册，可点右下角上传照片存入');
+  });
+}
+
+/* —— 初始化：清空个人相册里的照片和感想（相册名称保留）——
+   不再 clear() 整个库：先写还原点，再只覆盖个人相册记录；
+   Sapphire 相册的改名/感想留在库里原样不动（旧实现会被 clear 一起抹掉）。 */
+var resetBtn = document.getElementById('reset-site');
+function resetUiState(){
+  /* 复位交互与视角状态：清除可能残留的拖动/阻尼变量 */
+  dragging = false; downTime = 0; downHit = -1;
+  spinVel = 0; axisVel = 0;
+  mouseX = null; hasMouse = false; hoverIdx = -1;
+  targetAxis = 25.5; smoothAxis = 25.5; targetSpin = smoothSpin;
+  setAxis(25.5);
+  targetZoom = 1; smoothZoom = 1;
+  sapphireRevealed = false;
+  if (sapphireBtn) sapphireBtn.innerHTML = '<span class="ic">&#10022;</span>查看 Sapphire 相册';
+  albumCovers = [];
+  curAlbum = -1; curPhoto = 0;
+  if (lb.classList.contains('open')) closeLightbox();
+  preloadCovers(function(){ rebuildRing(); });
+}
+if (resetBtn){
+  resetBtn.addEventListener('click', function(){
+    askConfirm('确定初始化吗？\n将清空全部个人相册中的照片和感想（相册名称保留，Sapphire 相册不受影响）。\n清空前会先保存一个还原点。', function(){
+      var targets = ALBUMS.filter(function(a){ return !isSapphireId(a.id); });
+      var cleared = targets.map(function(a){ var c = cloneData(a) || a; c.photos = []; return c; });
+      var hadSnapshot = false;
+      dbSnapshot('before-reset').then(function(ok){
+        hadSnapshot = !!ok;
+        if (ok) return true;
+        return askConfirmAsync('本地空间不足，无法创建还原点。\n建议先点「备份」导出文件再初始化。\n仍要继续清空吗？');
+      }).then(function(go){
+        if (!go){ showToast('已取消，未做任何修改'); return; }
+        dbWrite(cleared, null).then(function(){
+          notifyPeers();
+          targets.forEach(function(a){ a.photos = []; });   /* 库写成功后才改内存 */
+          resetUiState();
+          showToast(hadSnapshot ? '已初始化：照片与感想已清空（还原点已保存）'
+                                : '已初始化：照片与感想已清空', 4000);
+        }, function(err){
+          warnStorage(err);          /* 清空没写成功：界面和本地都保持原样 */
+        });
+      });
+    });
+  });
+}
+
+/* —— 查看 / 隐藏 Sapphire 相册：默认隐藏，点击后环上显示 10 个照片相册 —— */
+var sapphireBtn = document.getElementById('sapphire-btn');
+var resetBtnEl = document.getElementById('reset-site');
+function setSapphireUI(){
+  sapphireBtn.innerHTML = '<span class="ic">&#10022;</span>' + (sapphireRevealed ? '返回我的相册' : '查看 Sapphire 相册');
+  /* Sapphire 视图下隐藏上传/初始化/备份入口，避免误操作内置相册 */
+  document.getElementById('lb-upload').style.display = sapphireRevealed ? 'none' : '';
+  resetBtnEl.style.display = sapphireRevealed ? 'none' : '';
+  setUserBtnsVisible(!sapphireRevealed);
+}
+if (sapphireBtn){
+  sapphireBtn.addEventListener('click', function(){
+    sapphireRevealed = !sapphireRevealed;
+    if (curAlbum >= 0){ closeLightbox(); curAlbum = -1; }
+    if (sapphireRevealed){ USER_ALBUMS = ALBUMS; ALBUMS = SAPPHIRE; }
+    else { ALBUMS = USER_ALBUMS; }
+    setSapphireUI();
+    preloadCovers(function(){ rebuildRing(); });
+    showToast(sapphireRevealed ? '已显示 Sapphire 相册' : '已返回我的相册');
+  });
+}
+
+/* —— 备份导出 / 导入：个人相册数据打包为 JSON 下载，可跨设备恢复 —— */
+var exportBtn = document.getElementById('export-btn');
+var importBtn = document.getElementById('import-btn');
+var importFile = document.getElementById('import-file');
+function setUserBtnsVisible(v){
+  [exportBtn, importBtn].forEach(function(b){ if (b) b.style.display = v ? '' : 'none'; });
+}
+function exportBackup(){
+  var data = { app: 'sapphire-gallery', version: 1, exportedAt: new Date().toISOString(), albums: [] };
+  for (var i = 0; i < ALBUMS.length; i++){
+    var a = ALBUMS[i];
+    if (isSapphireId(a.id)) continue;
+    data.albums.push({ name: a.name, photos: (a.photos || []).map(function(p){
+      return { src: p.src, name: p.name, note: p.note || '' };
+    }) });
+  }
+  var total = data.albums.reduce(function(n,a){ return n + a.photos.length; }, 0);
+  if (!total){ showToast('还没有可备份的照片'); return; }
+  var blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+  var url = URL.createObjectURL(blob);
+  var link = document.createElement('a');
+  var d = new Date();
+  link.download = 'gallery-backup-' + d.getFullYear() + ('0'+(d.getMonth()+1)).slice(-2) + ('0'+d.getDate()).slice(-2) + '.json';
+  link.href = url; document.body.appendChild(link); link.click();
+  setTimeout(function(){ document.body.removeChild(link); URL.revokeObjectURL(url); }, 500);
+  showToast('备份已下载（含 ' + total + ' 张照片）');
+  markBackedUp();
+}
+if (exportBtn) exportBtn.addEventListener('click', exportBackup);
+if (importBtn) importBtn.addEventListener('click', function(){ importFile.click(); });
+if (importFile){
+  importFile.addEventListener('change', function(e){
+    var f = e.target.files && e.target.files[0];
+    importFile.value = '';
+    if (!f) return;
+    if (sapphireRevealed){ showToast('请先点「返回我的相册」再导入备份'); return; }
+    var reader = new FileReader();
+    reader.onload = function(ev){
+      var data;
+      try{ data = JSON.parse(ev.target.result); }
+      catch(err){ showToast('备份文件解析失败'); return; }
+      if (!data || !Array.isArray(data.albums) || !data.albums.length){ showToast('备份文件无效'); return; }
+      var now = Date.now();
+      var imported = data.albums.map(function(a, i){
+        var alb = normalizeAlbum(a);
+        alb.id = uid('a-imp');
+        alb.createdAt = now + i;
+        alb.name = String(alb.name || ('相册 ' + (i + 1))).slice(0, 30);
+        return alb;
+      });
+      var photosTotal = imported.reduce(function(n, a){ return n + a.photos.length; }, 0);
+      var currentCount = ALBUMS.filter(function(a){ return !isSapphireId(a.id); }).length;
+      askConfirm('导入备份将覆盖当前全部 ' + currentCount + ' 个个人相册（备份含 ' + imported.length + ' 个相册 / ' + photosTotal + ' 张照片），确定继续吗？\n导入前会先保存一个还原点。', function(){
+        var staleIds = ALBUMS.filter(function(a){ return !isSapphireId(a.id); })
+                             .map(function(a){ return a.id; });
+        var hadSnapshot = false;
+        dbSnapshot('before-import').then(function(ok){
+          hadSnapshot = !!ok;
+          if (ok) return true;
+          return askConfirmAsync('本地空间不足，无法创建还原点。\n仍要继续导入（将替换现有相册）吗？');
+        }).then(function(go){
+          if (!go){ showToast('已取消导入，未做任何修改'); return; }
+          /* 一个事务里"写新 + 删旧"：要么全成、要么全不动，不会导到一半库变空 */
+          dbWrite(imported, staleIds).then(function(){
+            notifyPeers();
+            ALBUMS = imported;
+            USER_ALBUMS = ALBUMS;
+            curAlbum = -1; curPhoto = 0;
+            if (lb.classList.contains('open')) closeLightbox();
+            preloadCovers();
+            showToast('导入完成：' + imported.length + ' 个相册，' + photosTotal + ' 张照片'
+                      + (hadSnapshot ? '（导入前的数据已存为还原点）' : ''), 4000);
+          }, function(err){
+            warnStorage(err);     /* 没写成功：当前相册原样保留，不会被清空 */
+          });
+        });
+      });
+    };
+    reader.readAsText(f);
+  });
+}
+
+/* ================================================================== *
+ * 启动：从本地库恢复相册
+ * 关键区别（旧实现的丢数据隐患）：
+ *   - 只有"读取成功 + 确实没有任何用户相册"才写入 24 个默认空相册；
+ *   - 读取失败时进入只读保护，绝不拿空数据把旧照片覆盖掉；
+ *   - 旧结构（照片只存字符串 / 缺字段 / 早期 default-sapphire 单相册）
+ *     先规范化并回写，回写前先留还原点，删除旧记录一定排在新记录写成功之后。
+ * ================================================================== */
+function albumSignature(a){
+  if (!a) return '';
+  return String(a.name || '') + '|' + (a.photos || []).map(function(p){
+    return (p && p.src) + '~' + ((p && p.name) || '') + '~' + ((p && p.note) || '');
+  }).join('|');
+}
+
+function bootMemoryOnly(reason){
+  SAPPHIRE = sapphireAlbums();
+  ALBUMS = defaultUserAlbums();
+  USER_ALBUMS = ALBUMS;
+  preloadCovers();
+  showToast(reason, 6000);
+}
+
+function enterReadonlyProtection(err){
+  storageBlocked = new Error('启动时读取本地相册失败');
+  storageBlocked.name = 'ReadonlyProtectionError';
+  storageBlocked.detail = err;
+  SAPPHIRE = sapphireAlbums();
+  ALBUMS = defaultUserAlbums();
+  USER_ALBUMS = ALBUMS;
+  preloadCovers();
+  var tipEl = document.getElementById('tip');
+  if (tipEl){
+    tipEl.classList.remove('hide');
+    tipEl.textContent = '⚠ 读取本地相册失败，已进入只读保护：本次不会写入任何数据，原有照片仍保存在浏览器里。请刷新页面重试。';
+  }
+  showToast('读取本地相册失败，已启用只读保护（不会覆盖原有照片）。请刷新页面重试。', 8000);
+  try{ console.warn('[sapphire-gallery] 读取失败，已进入只读保护：', err); }catch(e){}
+}
+
+/* 判断两张"照"是不是同一张：忽略目录与扩展名，这样把 jpg 换成 webp 之后，
+   用户给 Sapphire 照片改过的名字和感想仍然能对上。 */
+function photoKey(u){
+  var s = String(u || '');
+  s = s.split('?')[0].split('#')[0];
+  var i = s.lastIndexOf('/');
+  if (i >= 0) s = s.slice(i + 1);
+  return s.replace(/\.(jpe?g|png|webp|gif|avif)$/i, '').toLowerCase();
+}
+
+function bootFromRecords(recs){
+  var legacyIds = [], sapphireRecs = {}, userRecs = [], dirty = [];
+
+  for (var i = 0; i < recs.length; i++){
+    var raw = recs[i];
+    if (!raw || raw.id == null) continue;
+    var aid = String(raw.id);
+    if (!aid) continue;
+    if (aid === TRASH_ID){ TRASH = (Array.isArray(raw.items) ? raw.items : []).filter(Boolean); continue; }
+    if (aid === 'default-sapphire'){ legacyIds.push(aid); continue; }   /* 早期单相册结构，新记录写成功后再删 */
+    var rec = normalizeAlbum(raw);
+    rec.id = aid;
+    if (JSON.stringify(rec) !== JSON.stringify(raw)) dirty.push(rec);    /* 结构被升级过：稍后回写 */
+    if (isSapphireId(aid)) sapphireRecs[aid] = rec; else userRecs.push(rec);
+  }
+
+  /* —— Sapphire 相册集：以代码定义为准，只把用户改过的相册名/照片名/感想补回来 —— */
+  var sapphirePuts = [];
+  SAPPHIRE = sapphireAlbums().map(function(alb){
+    var old = sapphireRecs[alb.id];
+    if (old){
+      if (old.name && !/^Sapphire \d+$/.test(old.name)) alb.name = old.name;
+      var src = alb.photos[0];
+      var op = (old.photos || []).filter(function(pp){ return photoKey(pp.src) === photoKey(src.src); })[0];
+      if (op){
+        src.note = op.note || '';
+        if (!/^Sapphire \d+$/.test(op.name || '')) src.name = op.name;
+      }
+    }
+    if (!old || albumSignature(old) !== albumSignature(alb)) sapphirePuts.push(alb);
+    return alb;
+  });
+
+  /* —— 主环：用户的个人相册。置顶的排最前，其余按创建时间 —— */
+  userRecs.sort(albumOrderCompare);
+  ALBUMS = userRecs;
+
+  var created = [];
+  if (!ALBUMS.length){
+    /* 确认读到 0 条用户相册（不是读失败）才初始化默认 24 个空相册 */
+    ALBUMS = defaultUserAlbums();
+    created = ALBUMS.slice();
+  } else {
+    /* 不足 24 个时补足：编号接着已有最大值往后排，不动已有相册的名字和照片 */
+    var maxNo = 0, u;
+    for (u = 0; u < ALBUMS.length; u++){
+      var mm = /^相册 (\d+)$/.exec(ALBUMS[u].name || '');
+      if (mm) maxNo = Math.max(maxNo, +mm[1]);
+    }
+    var now = Date.now(), k = 0;
+    while (ALBUMS.length < 24){
+      maxNo++;
+      var add = { id: uid('a'), name: '相册 ' + maxNo, photos: [], createdAt: now + (k++) };
+      ALBUMS.push(add);
+      created.push(add);
+    }
+  }
+  USER_ALBUMS = ALBUMS;
+  preloadCovers();
+
+  /* —— 迁移回写：一次事务写完；失败也只是"下次再迁"，照片一张不少 —— */
+  var puts = dirty.concat(created).concat(sapphirePuts);
+  if (purgeOldTrash()) puts.push(trashRecord());   /* 回收站里超过 7 天的顺手清掉 */
+  function commitMigration(deleteIds){
+    if (!puts.length && !deleteIds.length) return;
+    dbWrite(puts, deleteIds).then(function(){ notifyPeers(); }, function(err){
+      try{ console.warn('[sapphire-gallery] 迁移回写失败，原数据仍保留在本地库：', err); }catch(e){}
+    });
+  }
+  if (legacyIds.length){
+    /* 删旧记录之前先留还原点；还原点没建成就只写不删，绝不冒险丢数据 */
+    dbSnapshot('before-legacy-cleanup').then(function(ok){ commitMigration(ok ? legacyIds : []); });
+  } else {
+    commitMigration([]);
+  }
+}
+
+function bootGallery(attempt){
+  attempt = attempt || 0;
+  openGalleryDB().then(function(db){
+    if (!db){
+      /* 被其它标签页挡住时不要直接降级成"没有数据"，等对方关掉再读，避免用户以为照片丢了 */
+      if (dbBlocked && attempt < 15){
+        setTimeout(function(){ bootGallery(attempt + 1); }, 2000);
+        return;
+      }
+      bootMemoryOnly('浏览器本地数据库不可用：照片只在本次会话有效，请及时点「备份」导出。');
+      return;
+    }
+    dbReadAll().then(function(recs){
+      if (recs === null){ bootMemoryOnly('浏览器本地数据库不可用：照片只在本次会话有效，请及时点「备份」导出。'); return; }
+      bootFromRecords(recs);
+    }).catch(function(err){
+      /* 读失败先重试一次（偶发的事务/连接错误很常见），再决定是否只读保护 */
+      setTimeout(function(){
+        dbReadAll().then(function(recs2){
+          if (recs2 === null){ bootMemoryOnly('浏览器本地数据库不可用：照片只在本次会话有效，请及时点「备份」导出。'); return; }
+          bootFromRecords(recs2);
+        }).catch(function(err2){ enterReadonlyProtection(err2); });
+      }, 600);
+    });
+  });
+}
+/* 手机排查用：任何未捕获错误都显示出来（截图就能定位问题）。
+   必须在启动逻辑之前注册，否则启动阶段抛错就来不及显示了。 */
+function showFatal(msg){
+  try{
+    var d = document.getElementById('fatal');
+    if (!d){ d = document.createElement('div'); d.id = 'fatal'; document.body.appendChild(d); }
+    d.textContent = '⚠ ' + msg + ' · ' + APP_VERSION + ' · ' + (CAN_WEBP ? 'webp' : 'no-webp');
+    d.style.display = 'block';
+  }catch(e){}
+}
+window.addEventListener('error', function(e){ showFatal(String((e && e.message) || 'script error')); });
+window.addEventListener('unhandledrejection', function(e){
+  var r = e && e.reason;
+  showFatal('promise: ' + String((r && (r.message || r.name)) || r));
+});
+
+try{
+  bootGallery(0);
+}catch(err){
+  showFatal('启动失败: ' + (err && err.message));
+}
+checkBackupReminder();
+checkStorageUsage();
+
+if (location.search.indexOf('debug=1') >= 0){ window.__bg = bg; window.__floor = meteorFloorY; }
+
+/* 版本标记：刷新后看到这条提示，说明拿到的是新版；看不到多半还在旧缓存里 */
+try{
+  if (localStorage.getItem('sg_app_version') !== APP_VERSION){
+    localStorage.setItem('sg_app_version', APP_VERSION);
+    setTimeout(function(){ showToast('页面已更新到 ' + APP_VERSION, 4000); }, 1200);
+  }
+}catch(e){}
+
+/* —— PWA：注册 Service Worker，支持"添加到主屏幕"和断网打开 —— */
+if ('serviceWorker' in navigator && (location.protocol === 'https:' ||
+    location.hostname === 'localhost' || location.hostname === '127.0.0.1')){
+  window.addEventListener('load', function(){
+    navigator.serviceWorker.register('sw.js').catch(function(){});
+  });
+}
+
+})();
+</script>
+</body>
+</html>
