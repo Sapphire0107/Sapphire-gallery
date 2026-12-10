@@ -522,6 +522,8 @@ emptyAlbumCover.src = 'assets/empty-album-cover.svg';
 /* ============ 星空背景 + 流星层（画在照片环之下） ============ */
 var bg = { stars: [], meteors: [], spawnGap: 0.8, spawnT: 0 };
 var bgImg = new Image();
+bgImg.decoding = 'async';
+bgImg.fetchPriority = 'high';
 var bgDesktopSrc = 'file_00000000dda8820798bd39a4ae50e6a1.png';
 var bgMobileSrc = 'file_00000000b40c82118da4e235ee42fa1e.png';
 function updateResponsiveBackground(){
@@ -2386,10 +2388,19 @@ function sapphireAlbums(){
   return out;
 }
 
-/* 预加载所有相册封面到 albumCovers，完成后按数量重建环。
-   ⚠ 必须有超时兜底：手机上只要有一张图片一直不返回（弱网、代理、CDN 抖动），
-   原来的实现会永远等下去，结果就是点了"查看 Sapphire 相册"之后照片环一直是旧内容。 */
+/* 相册封面渐进加载：先立即显示照片环与占位图，再逐张替换真实封面。
+   不再让最慢的一张图片阻塞整个相册界面；失败/超时仍保留占位图。 */
 var COVER_TIMEOUT = 7000;
+var textureRefreshPending = false;
+function refreshTexturesSoon(){
+  if (textureRefreshPending) return;
+  textureRefreshPending = true;
+  requestAnimationFrame(function(){
+    textureRefreshPending = false;
+    TEX = buildTextures();
+    render(tBg, 0);
+  });
+}
 function preloadCovers(done){
   albumCovers = [];
   var pending = ALBUMS.length, finished = false;
@@ -2398,25 +2409,36 @@ function preloadCovers(done){
     RING.tile = Math.round(346 * Math.min(1, 13 / Math.max(RING.n, 1)));
     TEX = buildTextures(); render(tBg, 0);
   }
-  if (!pending){ applyRing(); if (done) done(); return; }
-  function chk(){ if (!finished && (--pending) <= 0){ finished = true; applyRing(); if (done) done(); } }
+  applyRing();
+  if (!pending){ if (done) done(); return; }
+  function chk(){
+    if (!finished && (--pending) <= 0){
+      finished = true;
+      if (done) done();
+    }
+  }
   for (var i=0;i<ALBUMS.length;i++){
     (function(idx){
       var src = coverSourceOf(idx);
-      if (!src || (ALBUMS[idx] && isSapphireId(ALBUMS[idx].id) && !sapphireRevealed)){ albumCovers[idx] = null; chk(); return; }
+      if (!src || (ALBUMS[idx] && isSapphireId(ALBUMS[idx].id) && !sapphireRevealed)){
+        albumCovers[idx] = null; chk(); return;
+      }
       var im = new Image();
+      im.decoding = 'async';
       var settled = false;
       function settle(ok){
         if (settled) return;
         settled = true;
         clearTimeout(timer);
         albumCovers[idx] = ok ? im : null;
+        if (ok) refreshTexturesSoon();
         chk();
       }
       var timer = setTimeout(function(){ settle(false); }, COVER_TIMEOUT);
-      im.onload  = function(){ settle(true); };
+      im.onload = function(){ settle(true); };
       im.onerror = function(){ settle(false); };
-      albumCovers[idx] = im; im.src = src;
+      albumCovers[idx] = im;
+      im.src = src;
     })(i);
   }
 }
