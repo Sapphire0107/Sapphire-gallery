@@ -516,7 +516,17 @@ var TEX = buildTextures();
 
 /* ============ 星空背景 + 流星层（画在照片环之下） ============ */
 var bg = { stars: [], meteors: [], spawnGap: 0.8, spawnT: 0 };
-var bgImg = new Image(); bgImg.src = '../file_00000000dda8820798bd39a4ae50e6a1.png';
+var bgImg = new Image();
+var bgDesktopSrc = '../file_00000000dda8820798bd39a4ae50e6a1.png';
+var bgMobileSrc = '../file_00000000b40c82118da4e235ee42fa1e.png';
+function updateResponsiveBackground(){
+  var nextSrc = window.innerWidth <= window.innerHeight ? bgMobileSrc : bgDesktopSrc;
+  if (bgImg.getAttribute('src') !== nextSrc){
+    bgImg.onload = function(){ buildHorizon(); };
+    bgImg.src = nextSrc;
+  }
+}
+updateResponsiveBackground();
 
 /* 预生成星点：坐标随画布尺寸重建 */
 function initStars(){
@@ -926,7 +936,7 @@ function frame(now){
   render(tBg, dt);
   requestAnimationFrame(frame);
 }
-window.addEventListener('resize', function(){ resize(); render(0,0); });
+window.addEventListener('resize', function(){ updateResponsiveBackground(); resize(); render(0,0); });
 resize(); requestAnimationFrame(frame);
 
 window.__play = function(){ t0 = performance.now() - tNow*1000; playing = true; };
