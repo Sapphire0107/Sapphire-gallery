@@ -10,14 +10,14 @@
 <title>Sapphire — Every frame, every story.</title>
 <style>
 :root{color-scheme:dark;--bg:#05060d;--blue:#9dbbff;--muted:#9ba4b7}
-*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--bg);color:#f4f6fb}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--bg);color:#f4f6fb;scroll-behavior:smooth}html{scroll-snap-type:y mandatory}body{scroll-snap-type:y mandatory}
 body{font-family:Inter,"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei",sans-serif;overflow-x:hidden}
 body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.3;background-image:linear-gradient(rgba(150,170,220,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(150,170,220,.045) 1px,transparent 1px);background-size:58px 58px;mask-image:linear-gradient(90deg,transparent,#000 30%,#000 80%,transparent)}
-header{height:82px;padding:0 clamp(22px,5vw,76px);display:flex;align-items:center;justify-content:space-between;position:relative;z-index:5}
+header{height:82px;padding:0 clamp(22px,5vw,76px);display:flex;align-items:center;justify-content:space-between;position:absolute;top:0;left:0;right:0;z-index:10}
 .brand{font-size:15px;font-weight:650;letter-spacing:.28em}.brand span{color:var(--blue)}
 nav{display:flex;align-items:center;gap:30px}nav a{color:#b8c0d0;text-decoration:none;font-size:12px;letter-spacing:.1em;transition:.2s}nav a:hover{color:white}
 .status{width:9px;height:9px;border-radius:50%;background:#b9d0ff;box-shadow:0 0 16px #8fb4ff}
-main{min-height:calc(100svh - 82px);position:relative;display:grid;grid-template-columns:minmax(300px,.86fr) minmax(0,1.4fr);align-items:center;padding:2vh clamp(22px,5vw,76px) 7vh;gap:2vw;overflow:hidden}
+main{min-height:100svh;scroll-snap-align:start;position:relative;display:grid;grid-template-columns:minmax(300px,.86fr) minmax(0,1.4fr);align-items:center;padding:10vh clamp(22px,5vw,76px) 7vh;gap:2vw;overflow:hidden}
 .copy{position:relative;z-index:3;align-self:end;padding-bottom:5vh;max-width:540px}
 .eyebrow{font-size:9px;letter-spacing:.32em;color:#9aa9c8;margin-bottom:24px}
 h1{font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:clamp(48px,7vw,100px);line-height:.94;letter-spacing:-.055em;margin:0 0 24px}
@@ -41,7 +41,7 @@ h1 em{font-weight:400;color:#a9c4ff}
 .p7{left:47%;bottom:5%;width:clamp(110px,14vw,185px);transform:rotate(-7deg);filter:brightness(.72);z-index:2}
 .glow{position:absolute;width:42vw;height:42vw;max-width:600px;max-height:600px;border-radius:50%;background:#183c8520;filter:blur(75px);pointer-events:none}
 footer{position:absolute;bottom:22px;left:clamp(22px,5vw,76px);right:clamp(22px,5vw,76px);display:flex;justify-content:space-between;color:#626d82;font-size:9px;letter-spacing:.15em;z-index:4}
-@media(max-width:760px){header{height:68px}nav{gap:17px}nav a{font-size:10px}main{min-height:calc(100svh - 68px);display:flex;flex-direction:column-reverse;justify-content:center;gap:0;padding:0 22px 65px}.visual{width:100%;height:44svh;min-height:270px;max-height:430px;margin-top:1vh}.copy{align-self:stretch;padding:0 2px 0}.eyebrow{margin-bottom:14px;font-size:8px}h1{font-size:clamp(49px,12vw,76px);margin-bottom:15px}.intro{font-size:12px;line-height:1.8;margin-bottom:20px}.meta{margin-top:22px;font-size:8px}.photo{width:clamp(85px,23vw,145px)}.p1{left:1%;top:24%;width:19vw}.p2{left:17%;top:9%}.p3{left:36%;top:26%;width:34vw}.p4{left:60%;top:7%}.p5{right:0;top:32%;width:21vw}.p6{left:13%;bottom:5%;width:22vw}.p7{left:49%;bottom:2%;width:27vw}footer{bottom:12px;font-size:8px}}
+@media(max-width:760px){header{height:68px}nav{gap:17px}nav a{font-size:10px}main{min-height:100svh;display:flex;flex-direction:column-reverse;justify-content:center;gap:0;padding:68px 22px 65px}.visual{width:100%;height:44svh;min-height:270px;max-height:430px;margin-top:1vh}.copy{align-self:stretch;padding:0 2px 0}.eyebrow{margin-bottom:14px;font-size:8px}h1{font-size:clamp(49px,12vw,76px);margin-bottom:15px}.intro{font-size:12px;line-height:1.8;margin-bottom:20px}.meta{margin-top:22px;font-size:8px}.photo{width:clamp(85px,23vw,145px)}.p1{left:1%;top:24%;width:19vw}.p2{left:17%;top:9%}.p3{left:36%;top:26%;width:34vw}.p4{left:60%;top:7%}.p5{right:0;top:32%;width:21vw}.p6{left:13%;bottom:5%;width:22vw}.p7{left:49%;bottom:2%;width:27vw}footer{bottom:12px;font-size:8px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important}}
 </style>
 </head>
@@ -67,5 +67,82 @@ footer{position:absolute;bottom:22px;left:clamp(22px,5vw,76px);right:clamp(22px,
 </section>
 <footer><span>© 2026 SAPPHIRE GALLERY</span><span>KEEP THE MOMENT.</span></footer>
 </main>
+<section class="chapter orbit-chapter" id="orbit">
+  <div class="chapter-head"><span>02 / THE QUIET ORBIT</span><span>DRAG TO EXPLORE</span></div>
+  <div class="orbit-stage">
+    <div class="orbit-ring ring-a"></div><div class="orbit-ring ring-b"></div><div class="orbit-core">S<span>✦</span></div>
+    <button class="orbit-card oc1" data-note="在自然里，收藏一段安静的时光。" aria-label="森林照片"><img src="https://images.unsplash.com/photo-1441974231531-c6227db76b6e?w=600&auto=format&fit=crop&q=80" alt="森林"><small>01 · FOREST</small></button>
+    <button class="orbit-card oc2" data-note="把远方的海，留在此刻。" aria-label="海洋照片"><img src="https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=600&auto=format&fit=crop&q=80" alt="海洋"><small>02 · OCEAN</small></button>
+    <button class="orbit-card oc3" data-note="日落之后，故事仍在继续。" aria-label="日落照片"><img src="https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?w=600&auto=format&fit=crop&q=80" alt="日落"><small>03 · DUSK</small></button>
+    <button class="orbit-card oc4" data-note="每一次出发，都是新的章节。" aria-label="山脉照片"><img src="https://images.unsplash.com/photo-1470770841072-f978cf4d019e?w=600&auto=format&fit=crop&q=80" alt="山脉"><small>04 · JOURNEY</small></button>
+    <button class="orbit-card oc5" data-note="在星空下，遇见另一个自己。" aria-label="星空照片"><img src="https://images.unsplash.com/photo-1462331940025-496dfbfc7564?w=600&auto=format&fit=crop&q=80" alt="星空"><small>05 · COSMOS</small></button>
+  </div>
+  <div class="orbit-caption"><span class="caption-index">SELECT A MEMORY</span><p class="caption-text">轻触照片，听它讲述自己的故事。</p></div>
+  <div class="chapter-bottom"><span>MEMORIES FLOAT IN THEIR OWN ORBIT</span><span>SCROLL TO CONTINUE ↓</span></div>
+  <button class="down-cue" data-next="gallery-world" aria-label="向下浏览">↓</button>
+</section>
+<section class="chapter gallery-chapter" id="gallery-world">
+  <div class="chapter-head"><span>03 / A CONSTELLATION OF STORIES</span><span>TOUCH THE CARDS</span></div>
+  <div class="stellar-title"><p>YOUR MOMENTS,</p><h2>INFINITE <em>STORIES.</em></h2><span>每一段回忆，都有自己的星轨。</span></div>
+  <div class="stellar-grid">
+    <button class="stellar-card sc1" data-note="GEOMETRIC · 在秩序与想象之间"><img src="https://images.unsplash.com/photo-1462331940025-496dfbfc7564?w=600&auto=format&fit=crop&q=80" alt="星云"><b>Geometric</b></button>
+    <button class="stellar-card sc2" data-note="AURORA · 夜色中流动的光"><img src="https://images.unsplash.com/photo-1531366936337-7c912a4589a7?w=600&auto=format&fit=crop&q=80" alt="极光"><b>Aurora</b></button>
+    <button class="stellar-card sc3" data-note="WANDER · 去没有去过的地方"><img src="https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?w=600&auto=format&fit=crop&q=80" alt="旷野"><b>Wander</b></button>
+    <button class="stellar-card sc4" data-note="DEEP BLUE · 深蓝之下，仍有微光"><img src="https://images.unsplash.com/photo-1518837695005-2083093ee35b?w=600&auto=format&fit=crop&q=80" alt="海浪"><b>Deep Blue</b></button>
+    <button class="stellar-card sc5" data-note="AFTERGLOW · 把温柔留给黄昏"><img src="https://images.unsplash.com/photo-1490730141103-6cac27aaab94?w=600&auto=format&fit=crop&q=80" alt="黄昏"><b>Afterglow</b></button>
+  </div>
+  <div class="stellar-note" aria-live="polite">选择一张卡片，点亮它的故事 ✦</div>
+  <div class="final-entry"><p>THE JOURNEY CONTINUES</p><h3>准备好进入你的<br><em>记忆宇宙了吗？</em></h3><a class="enter" href="gallery.html">进入 Sapphire Gallery <b>→</b></a></div>
+  <div class="chapter-bottom"><span>© 2026 SAPPHIRE GALLERY</span><span>MADE OF MEMORIES</span></div>
+</section>
+<div class="page-dots" aria-label="页面导航"><a href="#story" aria-label="第一页"></a><a href="#orbit" aria-label="第二页"></a><a href="#gallery-world" aria-label="第三页"></a></div>
+<style>
+.chapter{height:100svh;min-height:650px;position:relative;overflow:hidden;scroll-snap-align:start;background:#03040a;padding:100px clamp(22px,6vw,84px) 55px}
+.chapter:before{content:"";position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(1px 1px at 12% 24%,#c5d8ff88 50%,transparent 100%),radial-gradient(1px 1px at 78% 18%,#c5d8ff77 50%,transparent 100%),radial-gradient(1px 1px at 65% 72%,#c5d8ff88 50%,transparent 100%),radial-gradient(1px 1px at 30% 83%,#c5d8ff77 50%,transparent 100%);background-size:240px 220px;opacity:.5}
+.chapter-head{position:absolute;top:34px;left:clamp(22px,6vw,84px);right:clamp(22px,6vw,84px);display:flex;justify-content:space-between;color:#7e8ba5;font-size:9px;letter-spacing:.2em;z-index:3}
+.orbit-stage{position:absolute;width:min(82vw,760px);height:min(65vh,610px);left:50%;top:48%;transform:translate(-50%,-50%);perspective:1000px}
+.orbit-ring{position:absolute;inset:14%;border:1px solid #8ca9e51c;border-radius:50%;transform:rotateX(68deg) rotateZ(-18deg);box-shadow:0 0 60px #3155a01a}
+.ring-b{inset:4% 23%;transform:rotateY(65deg) rotateZ(35deg);border-color:#8ca9e512}
+.orbit-core{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font:italic 72px Georgia;color:#dce7ff1c;text-shadow:0 0 45px #8ab4ff55}.orbit-core span{font:18px Arial;color:#b4caff}
+.orbit-card{position:absolute;width:clamp(110px,16vw,190px);padding:7px 7px 10px;background:#151923;border:1px solid #9fbaff32;border-radius:4px;box-shadow:0 20px 50px #000c;cursor:grab;color:#dce7ff;touch-action:pan-y;transition:box-shadow .3s,border-color .3s}
+.orbit-card img{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;filter:brightness(.8)}
+.orbit-card small{display:block;text-align:left;font-size:8px;letter-spacing:.13em;padding:8px 2px 0;color:#a9b7d1}
+.orbit-card:active{cursor:grabbing}.orbit-card.active{border-color:#b8d0ff;box-shadow:0 0 35px #739eff55,0 20px 50px #000c}
+.oc1{left:8%;top:12%;transform:rotate(-13deg)}.oc2{right:8%;top:9%;transform:rotate(12deg)}.oc3{left:40%;top:2%;transform:rotate(4deg)}.oc4{left:12%;bottom:3%;transform:rotate(15deg)}.oc5{right:15%;bottom:0;transform:rotate(-9deg)}
+.orbit-caption{position:absolute;left:clamp(22px,6vw,84px);bottom:90px;z-index:2}.caption-index{font-size:8px;letter-spacing:.25em;color:#8292b0}.caption-text{font:italic 19px Georgia;color:#dbe5fb;margin:9px 0}
+.chapter-bottom{position:absolute;bottom:24px;left:clamp(22px,6vw,84px);right:clamp(22px,6vw,84px);display:flex;justify-content:space-between;color:#58647b;font-size:8px;letter-spacing:.18em}
+.down-cue{position:absolute;right:clamp(22px,6vw,84px);bottom:65px;border:1px solid #a9c4ff55;background:#111827aa;color:#dce8ff;width:38px;height:38px;border-radius:50%;font-size:20px;cursor:pointer;z-index:4}
+.gallery-chapter{background:radial-gradient(ellipse at 50% 48%,#101a34 0%,#050711 48%,#020308 100%)}
+.stellar-title{position:absolute;top:13%;left:clamp(22px,6vw,84px);z-index:2}.stellar-title p{font-size:8px;letter-spacing:.3em;color:#8d9dbb}.stellar-title h2{font:400 clamp(30px,5vw,58px)/.95 Georgia;margin:10px 0;color:#edf3ff;letter-spacing:-.04em}.stellar-title h2 em{color:#9cbaff;font-weight:400}.stellar-title span{font-size:10px;color:#9caac2}
+.stellar-grid{position:absolute;inset:20% 5% 13%;perspective:1100px}
+.stellar-card{position:absolute;width:clamp(105px,14vw,170px);padding:7px 7px 20px;background:linear-gradient(145deg,#222a3b,#0c101b);border:1px solid #b3caff35;border-radius:5px;box-shadow:0 22px 45px #000a;cursor:pointer;color:#e6edff;transition:transform .45s,border-color .3s,box-shadow .3s}
+.stellar-card img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover}.stellar-card b{display:block;font:italic 11px Georgia;text-align:center;padding-top:9px}
+.stellar-card.selected{border-color:#c7d9ff;box-shadow:0 0 38px #7caaff66,0 22px 45px #000a;z-index:5}
+.sc1{left:8%;top:12%;transform:rotate(-16deg)}.sc2{left:31%;top:0;transform:rotate(7deg)}.sc3{right:27%;top:18%;transform:rotate(-8deg)}.sc4{right:5%;top:3%;transform:rotate(14deg)}.sc5{left:49%;bottom:0;transform:rotate(9deg)}
+.stellar-note{position:absolute;bottom:17%;left:clamp(22px,6vw,84px);font-size:10px;letter-spacing:.1em;color:#aabbdc;z-index:3}
+.final-entry{position:absolute;right:clamp(22px,7vw,100px);bottom:17%;text-align:right;z-index:3}.final-entry p{font-size:8px;letter-spacing:.25em;color:#8393b2}.final-entry h3{font:400 clamp(25px,3vw,39px)/1.1 Georgia;color:#eaf0ff;margin:12px 0 18px}.final-entry h3 em{color:#a8c2ff;font-weight:400}.final-entry .enter{padding:12px 16px}
+.page-dots{position:fixed;right:15px;top:50%;transform:translateY(-50%);z-index:20;display:grid;gap:10px}.page-dots a{width:6px;height:6px;border-radius:50%;background:#7888a5aa;border:1px solid #c1d3ff66}.page-dots a:focus,.page-dots a:hover{background:#dce8ff;box-shadow:0 0 12px #9bbcff}
+@media(max-width:760px){.chapter{min-height:100svh;padding:85px 18px 50px}.chapter-head{top:24px;font-size:7px}.orbit-stage{width:100vw;height:55svh;top:43%}.orbit-card{width:clamp(92px,26vw,135px);padding:5px 5px 8px}.oc1{left:1%;top:14%}.oc2{right:1%;top:12%}.oc3{left:39%;top:0}.oc4{left:5%;bottom:0}.oc5{right:5%;bottom:0}.orbit-caption{bottom:72px}.caption-text{font-size:16px}.chapter-bottom{bottom:16px;font-size:6px}.down-cue{right:18px;bottom:57px;width:34px;height:34px}.stellar-title{top:12%}.stellar-title h2{font-size:36px}.stellar-grid{inset:29% 1% 20%}.stellar-card{width:clamp(88px,25vw,125px);padding:5px 5px 14px}.sc1{left:1%;top:10%}.sc2{left:35%;top:0}.sc3{right:2%;top:25%}.sc4{left:5%;top:52%}.sc5{left:39%;bottom:0}.stellar-note{bottom:14%;font-size:8px}.final-entry{right:18px;bottom:6%;text-align:right}.final-entry h3{font-size:24px;margin:5px 0 10px}.final-entry p{font-size:6px}.final-entry .enter{font-size:10px;padding:10px 13px}.page-dots{right:8px;gap:8px}.page-dots a{width:5px;height:5px}}
+@media(max-height:720px) and (min-width:761px){.chapter{min-height:650px}.stellar-grid{inset:24% 5% 15%}}
+</style>
+<script>
+(function(){
+  const chapters=[...document.querySelectorAll('main#story,.chapter')];
+  const dots=[...document.querySelectorAll('.page-dots a')];
+  if('IntersectionObserver' in window){
+    const io=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){const i=chapters.indexOf(e.target);dots.forEach((d,n)=>d.style.background=n===i?'#dce8ff':'#7888a5aa')}}),{threshold:.55});
+    chapters.forEach(c=>io.observe(c));
+  }
+  document.querySelectorAll('.down-cue').forEach(b=>b.addEventListener('click',()=>document.getElementById(b.dataset.next)?.scrollIntoView({behavior:'smooth'})));
+  document.querySelectorAll('.orbit-card').forEach(card=>{
+    let startX=0,startY=0,dx=0,dy=0,dragged=false;
+    card.addEventListener('pointerdown',e=>{startX=e.clientX;startY=e.clientY;dragged=false;card.setPointerCapture(e.pointerId)});
+    card.addEventListener('pointermove',e=>{if(!card.hasPointerCapture(e.pointerId))return;dx=e.clientX-startX;dy=e.clientY-startY;if(Math.abs(dx)+Math.abs(dy)>7)dragged=true;if(dragged)card.style.translate=dx*.35+'px '+dy*.25+'px'});
+    card.addEventListener('pointerup',()=>{if(dragged){card.style.translate='0 0';card.style.transition='translate .35s';setTimeout(()=>card.style.transition='',360)}});
+    card.addEventListener('click',()=>{if(dragged)return;document.querySelectorAll('.orbit-card').forEach(c=>c.classList.remove('active'));card.classList.add('active');document.querySelector('.caption-index').textContent=card.querySelector('small').textContent;document.querySelector('.caption-text').textContent=card.dataset.note});
+  });
+  document.querySelectorAll('.stellar-card').forEach(card=>card.addEventListener('click',()=>{document.querySelectorAll('.stellar-card').forEach(c=>c.classList.remove('selected'));card.classList.add('selected');document.querySelector('.stellar-note').textContent=card.dataset.note+' ✦'}));
+})();
+</script>
 </body>
 </html>
