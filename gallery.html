@@ -372,9 +372,9 @@
 'use strict';
 
 /* 首屏仅在背景图与相册封面图片完成加载（或超时回退）后显示 */
-var firstScreenReady = { background: false, covers: false, revealed: false };
+var firstScreenReady = { background: false, covers: false, emptyCover: false, revealed: false };
 function tryRevealFirstScreen(){
-  if (firstScreenReady.revealed || !firstScreenReady.background || !firstScreenReady.covers) return;
+  if (firstScreenReady.revealed || !firstScreenReady.background || !firstScreenReady.covers || !firstScreenReady.emptyCover) return;
   firstScreenReady.revealed = true;
   var screen = document.getElementById('loading-screen');
   if (!screen) { document.body.classList.remove('is-loading'); return; }
@@ -386,8 +386,10 @@ function tryRevealFirstScreen(){
 }
 function markFirstCoversReady(){ firstScreenReady.covers = true; tryRevealFirstScreen(); }
 function markFirstBackgroundReady(){ firstScreenReady.background = true; tryRevealFirstScreen(); }
+function markFirstEmptyCoverReady(){ firstScreenReady.emptyCover = true; tryRevealFirstScreen(); }
 /* 网络异常时最多等待 10 秒，随后使用内置渐变/占位封面，不让页面永久卡在加载层 */
 var firstBackgroundFallbackTimer = setTimeout(markFirstBackgroundReady, 10000);
+var firstEmptyCoverFallbackTimer = setTimeout(markFirstEmptyCoverReady, 10000);
 
 /* ================================================================== *
  * 个人照片配置区 —— 只需替换这里的链接，其余无需改动
@@ -544,8 +546,8 @@ function buildTextures(){
   return { front: front, back: back };
 }
 var TEX = buildTextures();
-emptyAlbumCover.onload = function(){ TEX = buildTextures(); };
-emptyAlbumCover.onerror = function(){ /* 保留原有占位纹理作为兜底 */ };
+emptyAlbumCover.onload = function(){ TEX = buildTextures(); clearTimeout(firstEmptyCoverFallbackTimer); markFirstEmptyCoverReady(); };
+emptyAlbumCover.onerror = function(){ /* 保留原有占位纹理作为兜底 */ clearTimeout(firstEmptyCoverFallbackTimer); markFirstEmptyCoverReady(); };
 emptyAlbumCover.src = 'assets/empty-album-cover.svg';
 
 /* ============ 星空背景 + 流星层（画在照片环之下） ============ */
@@ -2827,7 +2829,7 @@ function bootMemoryOnly(reason){
   SAPPHIRE = sapphireAlbums();
   ALBUMS = defaultUserAlbums();
   USER_ALBUMS = ALBUMS;
-  preloadCovers();
+  preloadCovers(markFirstCoversReady);
   showToast(reason, 6000);
 }
 
