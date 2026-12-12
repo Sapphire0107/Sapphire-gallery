@@ -555,8 +555,8 @@ var bg = { stars: [], meteors: [], spawnGap: 0.8, spawnT: 0 };
 var bgImg = new Image();
 bgImg.decoding = 'async';
 bgImg.fetchPriority = 'high';
-var bgDesktopSrc = 'file_00000000dda8820798bd39a4ae50e6a1.png';
-var bgMobileSrc = 'file_00000000b40c82118da4e235ee42fa1e.png';
+var bgDesktopSrc = 'assets/backgrounds/background-desktop.png';
+var bgMobileSrc = 'assets/backgrounds/background-mobile.png';
 function updateResponsiveBackground(){
   var nextSrc = window.innerWidth <= window.innerHeight ? bgMobileSrc : bgDesktopSrc;
   if (bgImg.getAttribute('src') !== nextSrc){

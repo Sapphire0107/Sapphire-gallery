@@ -66,15 +66,23 @@ python -m http.server 8000
 ## 🗂 目录结构
 
 ```
-├── index.html    # 网站全部代码（单文件：样式 + 逻辑 + 星空/相册渲染）
-├── manifest.json # PWA 清单（可安装到主屏幕）
-├── sw.js         # Service Worker（离线缓存）
-├── icons/        # PWA 图标 192 / 512
-├── music/        # 背景音乐（bgm2.mp3）
-├── photos/       # Sapphire 内置照片（WebP，灯箱用 2000px；原 JPG 保留未删）
-│   └── thumbs/   # 512px 缩略图（环上卡片用）
-└── README.md
+├── index.html                 # 网站首页（三幕式介绍页）
+├── gallery.html               # Sapphire Gallery 相册主页面
+├── manifest.json              # PWA 安装清单
+├── sw.js                      # Service Worker：离线缓存与更新策略
+├── assets/
+│   ├── backgrounds/           # 相册背景图（桌面版 / 手机版）
+│   ├── reference/             # 暂未被页面引用的设计参考图片
+│   └── empty-album-cover.svg  # 空相册封面
+├── icons/                     # PWA 图标
+├── music/                     # 背景音乐
+├── photos/
+│   └── thumbs/                # 内置照片缩略图
+├── preview/                   # 历史预览稿，不参与正式入口
+└── README.md                  # 项目说明
 ```
+
+> 说明：个人上传的相册照片与感想仍保存在浏览器 IndexedDB；`photos/` 是随网站发布的内置示例照片。`preview/` 中的文件仅供回看，不是线上正式页面。
 
 ## 🧠 技术说明
 
