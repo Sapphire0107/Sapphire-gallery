@@ -272,9 +272,20 @@
     #lb-share{right:14px;top:260px;width:40px;height:40px}
     #lb-hint{bottom:64px}
   }
+
+  /* 首屏加载门：背景与相册封面就绪前不展示半成品画面 */
+  #loading-screen{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#05060d;color:#dce6ff;transition:opacity .45s ease,visibility .45s ease}
+  #loading-screen .loading-mark{font:500 13px/1.4 Georgia,serif;letter-spacing:.34em;color:#dce6ff}
+  #loading-screen .loading-sub{font:400 10px/1.6 Arial,sans-serif;letter-spacing:.2em;color:#8795b5}
+  #loading-screen .loading-spinner{width:30px;height:30px;border:1px solid rgba(170,195,255,.2);border-top-color:#b9d0ff;border-radius:50%;animation:gallery-loading-spin .9s linear infinite}
+  @keyframes gallery-loading-spin{to{transform:rotate(360deg)}}
+  body.is-loading> :not(#loading-screen){visibility:hidden!important}
+  #loading-screen.is-done{opacity:0;visibility:hidden;pointer-events:none}
+  @media(prefers-reduced-motion:reduce){#loading-screen .loading-spinner{animation:none}#loading-screen{transition:none}}
 </style>
 </head>
-<body>
+<body class="is-loading">
+<div id="loading-screen" role="status" aria-live="polite"><div class="loading-spinner"></div><div class="loading-mark">SAPPHIRE GALLERY</div><div class="loading-sub">正在整理星空与回忆…</div></div>
 <div id="tip">流星划过星空 · 左右拖动旋转 · 上下拖动改变视角 · 滚轮/双指缩放 · 单击卡片进入相册</div>
 <canvas id="stage"></canvas>
 
@@ -359,6 +370,24 @@
 <script>
 (function(){
 'use strict';
+
+/* 首屏仅在背景图与相册封面图片完成加载（或超时回退）后显示 */
+var firstScreenReady = { background: false, covers: false, revealed: false };
+function tryRevealFirstScreen(){
+  if (firstScreenReady.revealed || !firstScreenReady.background || !firstScreenReady.covers) return;
+  firstScreenReady.revealed = true;
+  var screen = document.getElementById('loading-screen');
+  if (!screen) { document.body.classList.remove('is-loading'); return; }
+  screen.classList.add('is-done');
+  setTimeout(function(){
+    if (screen.parentNode) screen.parentNode.removeChild(screen);
+    document.body.classList.remove('is-loading');
+  }, 500);
+}
+function markFirstCoversReady(){ firstScreenReady.covers = true; tryRevealFirstScreen(); }
+function markFirstBackgroundReady(){ firstScreenReady.background = true; tryRevealFirstScreen(); }
+/* 网络异常时最多等待 10 秒，随后使用内置渐变/占位封面，不让页面永久卡在加载层 */
+var firstBackgroundFallbackTimer = setTimeout(markFirstBackgroundReady, 10000);
 
 /* ================================================================== *
  * 个人照片配置区 —— 只需替换这里的链接，其余无需改动
@@ -529,7 +558,8 @@ var bgMobileSrc = 'file_00000000b40c82118da4e235ee42fa1e.png';
 function updateResponsiveBackground(){
   var nextSrc = window.innerWidth <= window.innerHeight ? bgMobileSrc : bgDesktopSrc;
   if (bgImg.getAttribute('src') !== nextSrc){
-    bgImg.onload = function(){ buildHorizon(); };
+    bgImg.onload = function(){ buildHorizon(); clearTimeout(firstBackgroundFallbackTimer); markFirstBackgroundReady(); };
+    bgImg.onerror = function(){ clearTimeout(firstBackgroundFallbackTimer); markFirstBackgroundReady(); };
     bgImg.src = nextSrc;
   }
 }
@@ -2808,7 +2838,7 @@ function enterReadonlyProtection(err){
   SAPPHIRE = sapphireAlbums();
   ALBUMS = defaultUserAlbums();
   USER_ALBUMS = ALBUMS;
-  preloadCovers();
+  preloadCovers(markFirstCoversReady);
   var tipEl = document.getElementById('tip');
   if (tipEl){
     tipEl.classList.remove('hide');
@@ -2886,7 +2916,7 @@ function bootFromRecords(recs){
     }
   }
   USER_ALBUMS = ALBUMS;
-  preloadCovers();
+  preloadCovers(markFirstCoversReady);
 
   /* —— 迁移回写：一次事务写完；失败也只是"下次再迁"，照片一张不少 —— */
   var puts = dirty.concat(created).concat(sapphirePuts);
