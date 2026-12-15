@@ -40,8 +40,12 @@
   #lightbox.open{display:flex;animation:lbFade .25s ease}
   @keyframes lbFade{from{opacity:0}to{opacity:1}}
   #lb-img{max-width:86vw;max-height:66vh;object-fit:contain;border-radius:6px;
-          cursor:grab;touch-action:none;will-change:transform;
-          box-shadow:0 12px 48px rgba(0,0,0,0.6);user-select:none;display:block}
+          cursor:grab;touch-action:none;will-change:transform,opacity,filter;
+          box-shadow:0 12px 48px rgba(0,0,0,0.6);user-select:none;display:block;
+          opacity:1;transform:translateX(0) scale(1);filter:blur(0);
+          transition:opacity .42s cubic-bezier(.22,.75,.25,1),transform .52s cubic-bezier(.22,.75,.25,1),filter .42s ease}
+  #lb-img.photo-enter{opacity:0;transform:translateX(22px) scale(.985);filter:blur(4px)}
+  @media(prefers-reduced-motion:reduce){#lb-img{transition:none}#lb-img.photo-enter{opacity:0;transform:none;filter:none}}
   #lb-cap{margin-top:20px;color:#dcdcdc;font:500 15px/1.4 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;
           letter-spacing:.06em;text-align:center}
   #lb-cap{outline:none;border-radius:8px;padding:4px 14px;cursor:text;
@@ -442,7 +446,7 @@ var RING = {
 var DUR = 20.0;
 var CAP = 142, SMALL = 22;
 var SANS = '"Helvetica Neue",Helvetica,"Inter",Arial,system-ui,"Microsoft YaHei","PingFang SC",sans-serif';
-var APP_VERSION = 'v24-slideshow-focus';
+var APP_VERSION = 'v25-slideshow-motion';
 
 /* 设备是否支持 WebP：老款 iOS / Android WebView 不认，内置照片需要回退到 jpg */
 var CAN_WEBP = (function(){
@@ -1389,22 +1393,34 @@ function showAlbumPhoto(ai, pi){
   }
   curPhoto = ((pi % n) + n) % n;
   var ph = al.photos[curPhoto];
-  /* 预解码后再设图，避免异步加载造成的闪黑与快速切换串图（无过渡动画） */
+  /* 预解码后执行柔和淡入滑动，避免闪黑与快速切换串图 */
   var token = ++lbPhotoToken;
+  function revealPhoto(){
+    if (token !== lbPhotoToken) return;
+    var animate = !!lbImg.getAttribute('src');
+    if (animate) lbImg.classList.add('photo-enter');
+    lbImg.src = ph.src;
+    if (animate){
+      requestAnimationFrame(function(){
+        requestAnimationFrame(function(){
+          if (token === lbPhotoToken) lbImg.classList.remove('photo-enter');
+        });
+      });
+    }else{
+      lbImg.classList.remove('photo-enter');
+    }
+  }
   var pre = new Image();
   var guard = setTimeout(function(){        /* 弱网兜底：4 秒还没解码完也先显示 */
-    if (token !== lbPhotoToken) return;
-    lbImg.src = ph.src;
+    revealPhoto();
   }, 4000);
   pre.onload = function(){
     clearTimeout(guard);
-    if (token !== lbPhotoToken) return;
-    lbImg.src = ph.src;
+    revealPhoto();
   };
   pre.onerror = function(){
     clearTimeout(guard);
-    if (token !== lbPhotoToken) return;
-    lbImg.src = ph.src;
+    revealPhoto();
   };
   pre.src = ph.src;
   resetPhotoZoom();
@@ -1805,7 +1821,7 @@ function slideNext(){
   if (next === curAlbum && n){ showAlbumPhoto(curAlbum, 0); return; }   /* 只有这一个相册：循环播放 */
   showAlbumPhoto(next, 0);
 }
-var SLIDE_MS = 1000;   /* 幻灯片间隔（毫秒） */
+var SLIDE_MS = 1500;   /* 幻灯片间隔（毫秒） */
 function toggleSlide(){
   if (slideOn){ stopSlide(); showToast('已暂停播放'); return; }
   var cur = (curAlbum >= 0) ? ALBUMS[curAlbum] : null;
@@ -1820,9 +1836,9 @@ function toggleSlide(){
   var startAi = curN ? curAlbum : firstAlbumWithPhotos(0);
   if (startAi !== curAlbum) showAlbumPhoto(startAi, 0);
   if (curN === 1 && albumsWithPhotos > 1){
-    showToast('这个相册只有一张照片，1 秒后自动接着播放下一个相册', 3000);
+    showToast('这个相册只有一张照片，1.5 秒后自动接着播放下一个相册', 3000);
   } else {
-    showToast('幻灯片播放中（每 1 秒一张），再点一次暂停', 3000);
+    showToast('幻灯片播放中（每 1.5 秒一张），再点一次暂停', 3000);
   }
   slideOn = true; setSlideUI();
   slideTimer = setInterval(slideNext, SLIDE_MS);
