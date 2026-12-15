@@ -261,15 +261,17 @@
   #lb-upload{top:80px}
   #save-photo{top:134px}
   #del-photo{top:188px}
-  #lb-play{right:26px;top:242px;width:46px;height:46px;font-size:15px}
-  #lb-share{right:26px;top:296px;width:46px;height:46px;font-size:18px}
+  #lb-play{right:26px;top:242px;min-width:154px;height:50px;padding:0 18px;gap:10px;border-radius:28px;font-size:14px;font-weight:600;letter-spacing:.06em;color:#f2f6ff;background:linear-gradient(135deg,rgba(72,112,220,.92),rgba(112,88,210,.88));border:1px solid rgba(190,210,255,.78);box-shadow:0 0 0 4px rgba(105,145,255,.12),0 8px 30px rgba(70,105,220,.38);white-space:nowrap}
+  #lb-play:hover{background:linear-gradient(135deg,#668fff,#9a7cff);box-shadow:0 0 0 5px rgba(125,160,255,.18),0 10px 36px rgba(90,125,255,.52);transform:translateY(-2px)}
+  #lb-play .play-icon{font-size:17px;line-height:1}
+  #lb-play.playing{background:linear-gradient(135deg,rgba(35,135,145,.94),rgba(48,105,160,.92));border-color:rgba(150,235,235,.75);box-shadow:0 0 0 4px rgba(95,205,210,.12),0 8px 30px rgba(50,160,180,.32)}
   #lb-hint{bottom:74px}
   @media (max-width:640px){
     #lb-upload{top:64px;right:14px}
     #save-photo{top:114px;right:14px}
     #del-photo{top:164px;right:14px}
-    #lb-play{right:14px;top:214px;width:40px;height:40px}
-    #lb-share{right:14px;top:260px;width:40px;height:40px}
+    #lb-play{right:14px;top:214px;min-width:132px;height:44px;padding:0 13px;font-size:12px}
+    #lb-play .play-icon{font-size:15px}
     #lb-hint{bottom:64px}
   }
 
@@ -317,8 +319,7 @@
   <div id="del-photo" title="只删除当前这张照片，相册保留"><span class="ic">&minus;</span>删除照片</div>
   <div id="del-album" title="删除整个相册及其所有照片"><span class="ic">&minus;</span>删除相册</div>
   <div id="save-photo" title="把这张照片的原图保存到电脑"><span class="ic">&#8681;</span>保存原图</div>
-  <div class="lb-btn" id="lb-play" title="幻灯片播放">&#9654;</div>
-  <div class="lb-btn" id="lb-share" title="生成分享卡片">&#10022;</div>
+  <button class="lb-btn" id="lb-play" type="button" title="幻灯片播放"><span class="play-icon">&#9654;</span><span class="play-label">幻灯片播放</span></button>
   <div id="lb-strip"></div>
 </div>
 
@@ -441,7 +442,7 @@ var RING = {
 var DUR = 20.0;
 var CAP = 142, SMALL = 22;
 var SANS = '"Helvetica Neue",Helvetica,"Inter",Arial,system-ui,"Microsoft YaHei","PingFang SC",sans-serif';
-var APP_VERSION = 'v23-meteor-tints';
+var APP_VERSION = 'v24-slideshow-focus';
 
 /* 设备是否支持 WebP：老款 iOS / Android WebView 不认，内置照片需要回退到 jpg */
 var CAN_WEBP = (function(){
@@ -1773,8 +1774,12 @@ if (savePhotoBtn) savePhotoBtn.addEventListener('click', function(e){ e.stopProp
 var slideTimer = null, slideOn = false;
 function setSlideUI(){
   var b = document.getElementById('lb-play');
-  if (b) b.innerHTML = slideOn ? '&#10074;&#10074;' : '&#9654;';
-  if (b) b.title = slideOn ? '暂停播放' : '幻灯片播放';
+  if (b){
+    b.innerHTML = '<span class="play-icon">' + (slideOn ? '&#10074;&#10074;' : '&#9654;') + '</span><span class="play-label">' + (slideOn ? '暂停播放' : '幻灯片播放') + '</span>';
+    b.title = slideOn ? '暂停幻灯片播放' : '开始幻灯片播放';
+    b.classList.toggle('playing', slideOn);
+    b.setAttribute('aria-pressed', slideOn ? 'true' : 'false');
+  }
 }
 function stopSlide(){
   if (slideTimer){ clearInterval(slideTimer); slideTimer = null; }
@@ -1824,73 +1829,6 @@ function toggleSlide(){
 }
 var playBtn = document.getElementById('lb-play');
 if (playBtn) playBtn.addEventListener('click', function(e){ e.stopPropagation(); toggleSlide(); });
-
-/* —— 分享卡片：把相册前几张拼成一张竖版海报 —— */
-function makeShareCard(){
-  if (curAlbum < 0 || !ALBUMS[curAlbum]) return;
-  var al = ALBUMS[curAlbum];
-  var photos = (al.photos || []).slice(0, 3);
-  if (!photos.length){ showToast('这个相册还没有照片'); return; }
-  var W = 1080, H = 1440;
-  var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-  var x = cv.getContext('2d');
-  var g = x.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, '#070912'); g.addColorStop(0.55, '#101637'); g.addColorStop(1, '#251a3d');
-  x.fillStyle = g; x.fillRect(0, 0, W, H);
-
-  var imgs = new Array(photos.length), loaded = 0;
-  function drawCell(im, dx, dy, w, h, r){
-    x.save();
-    x.beginPath();
-    x.moveTo(dx + r, dy);
-    x.arcTo(dx + w, dy, dx + w, dy + h, r);
-    x.arcTo(dx + w, dy + h, dx, dy + h, r);
-    x.arcTo(dx, dy + h, dx, dy, r);
-    x.arcTo(dx, dy, dx + w, dy, r);
-    x.closePath(); x.clip();
-    x.translate(dx, dy);
-    try{ drawCover(x, im, w, h); }catch(e){}
-    x.restore();
-  }
-  function draw(){
-    var top = 360, gap = 26, cellW = (W - 120 - gap * 2) / 3, cellH = 620;
-    for (var i = 0; i < imgs.length; i++){
-      if (!imgs[i]) continue;
-      drawCell(imgs[i], 60 + i * (cellW + gap), top, cellW, cellH, 22);
-    }
-    x.textAlign = 'center';
-    x.fillStyle = '#ffffff';
-    x.font = '700 68px "Helvetica Neue","Microsoft YaHei",sans-serif';
-    var title = al.name || '我的相册';
-    x.fillText(title.length > 12 ? title.slice(0, 12) + '…' : title, W / 2, 190);
-    x.fillStyle = 'rgba(220,225,240,.72)';
-    x.font = '400 30px "Helvetica Neue","Microsoft YaHei",sans-serif';
-    x.fillText((al.photos || []).length + ' 张照片 · ' + new Date().getFullYear(), W / 2, 250);
-    x.strokeStyle = 'rgba(255,255,255,.16)'; x.lineWidth = 2;
-    x.beginPath(); x.moveTo(180, H - 150); x.lineTo(W - 180, H - 150); x.stroke();
-    x.fillStyle = 'rgba(190,200,225,.55)';
-    x.font = '400 26px "Helvetica Neue","Microsoft YaHei",sans-serif';
-    x.fillText('我的光影相册 · MY.GALLERY', W / 2, H - 92);
-
-    cv.toBlob(function(blob){
-      if (!blob){ showToast('生成失败，请重试'); return; }
-      var a = document.createElement('a');
-      a.download = (al.name || 'gallery') + '-分享卡.png';
-      a.href = URL.createObjectURL(blob);
-      document.body.appendChild(a); a.click();
-      setTimeout(function(){ URL.revokeObjectURL(a.href); if (a.parentNode) a.parentNode.removeChild(a); }, 800);
-      showToast('分享卡已生成');
-    }, 'image/png');
-  }
-  photos.forEach(function(p, i){
-    var im = new Image();
-    im.onload = im.onerror = function(){ if (++loaded === photos.length) draw(); };
-    im.src = p.src;
-    imgs[i] = im;
-  });
-}
-var shareBtn = document.getElementById('lb-share');
-if (shareBtn) shareBtn.addEventListener('click', function(e){ e.stopPropagation(); makeShareCard(); });
 
 /* 在灯箱内切换到上/下一个相册（保持灯箱打开，定位到第 1 张照片） */
 function switchAlbum(d){
