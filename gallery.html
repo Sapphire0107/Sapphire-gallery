@@ -274,7 +274,9 @@
     #lb-upload{top:64px;right:14px}
     #save-photo{top:114px;right:14px}
     #del-photo{top:164px;right:14px}
-    #lb-play{right:14px;top:214px;min-width:132px;height:44px;padding:0 13px;font-size:12px}
+    /* 手机上将播放按钮移到图片下方的独立操作区，避免压住照片 */
+    #lb-play{left:50%;right:auto;top:auto;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);min-width:148px;height:42px;padding:0 16px;font-size:12px}
+    #lb-play:hover{transform:translateX(-50%)}
     #lb-play .play-icon{font-size:15px}
     #lb-hint{bottom:64px}
   }
@@ -446,7 +448,7 @@ var RING = {
 var DUR = 20.0;
 var CAP = 142, SMALL = 22;
 var SANS = '"Helvetica Neue",Helvetica,"Inter",Arial,system-ui,"Microsoft YaHei","PingFang SC",sans-serif';
-var APP_VERSION = 'v25-slideshow-motion';
+var APP_VERSION = 'v26-mobile-play-position';
 
 /* 设备是否支持 WebP：老款 iOS / Android WebView 不认，内置照片需要回退到 jpg */
 var CAN_WEBP = (function(){
